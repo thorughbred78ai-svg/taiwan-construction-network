@@ -8,16 +8,17 @@
 // critical path in PRO. Hence the CPM core and the MS Project XML (MSPDI)
 // subset import/export are implemented here from scratch.
 //
-// Built-in example: a synthetic wastewater treatment plant Phase-1 network
-// constructed from public structure (see README "example sources"). It is NOT
-// an official agency network diagram.
+// Built-in example library (6 examples: wastewater treatment plant, building,
+// bridge, river revetment, sewer network, road): synthetic networks
+// constructed from public structure (see README "example sources"). They are
+// NOT official agency network diagrams.
 
 #[cfg(feature = "mimalloc")]
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 use axum::{
-    extract::DefaultBodyLimit,
+    extract::{DefaultBodyLimit, Query},
     http::StatusCode,
     response::{Html, IntoResponse, Json},
     routing::{get, post},
@@ -484,6 +485,239 @@ fn example_project() -> Project {
     p
 }
 
+
+// ---------------- built-in example library (6 examples) ----------------
+// Every example is constructed from public structure and labelled
+// "demonstration constructed from public information; not an official
+// agency network" (is_synthetic=true, with source text and source URLs).
+
+fn make_example(name: &str, name_en: &str, source: &str, source_en: &str,
+                source_urls: &[&str], tasks: Vec<Task>, data_off: i64) -> Project {
+    let start0 = parse_date("2026-01-01").unwrap();
+    let mut p = Project {
+        name: name.into(), name_en: name_en.into(),
+        start_date: "2026-01-01".into(),
+        data_date: fmt_date(start0 + data_off),
+        baseline_rev: "Rev.0".into(), is_synthetic: true,
+        source: source.into(), source_en: source_en.into(),
+        source_urls: source_urls.iter().map(|s| s.to_string()).collect(),
+        tasks, baseline: None,
+    };
+    if let Ok(r) = run_cpm(&p, 0, &HashMap::new()) {
+        let entries = r.tasks.iter().map(|t| {
+            let dur = p.tasks.iter().find(|x| x.code == t.code).map(|x| x.duration).unwrap_or(0);
+            (t.code.clone(), BaselineEntry { es: t.es, ef: t.ef, duration: dur })
+        }).collect();
+        p.baseline = Some(Baseline { rev: "Rev.0".into(), taken_at: "2026-01-01".into(), entries });
+        // Illustrative progress at the data date: finished activities 100%,
+        // in-progress activities at 90% of their planned progress.
+        for t in p.tasks.iter_mut() {
+            if let Some(c) = r.tasks.iter().find(|x| x.code == t.code) {
+                if c.ef <= data_off {
+                    t.actual_start = Some(fmt_date(start0 + c.es));
+                    t.actual_finish = Some(fmt_date(start0 + c.ef));
+                    t.percent = 100.0; t.remaining = Some(0);
+                } else if c.es < data_off && t.duration > 0 {
+                    let planned = (data_off - c.es) as f64 / t.duration as f64;
+                    t.actual_start = Some(fmt_date(start0 + c.es));
+                    t.percent = (planned * 90.0).round();
+                    t.remaining = Some(((t.duration as f64) * (1.0 - t.percent / 100.0)).round() as i64);
+                }
+            }
+        }
+    }
+    p
+}
+
+
+fn example_building() -> Project {
+    make_example(
+        "建築物：學生宿舍統包工程（示範）",
+        "Building: student dormitory design-build (demonstration)",
+        "依公開資料建構之示範，非機關正式網圖。工項結構參考國立臺灣大學學生宿舍統包工程施工說明（假設工程、擋土、地下室開挖、結構體、機電裝修、景觀）；工期與邏輯關係為示範建構，未抄錄任何機關核定網圖。",
+        "Demonstration constructed from public information; not an official agency network. Activity structure references the National Taiwan University student dormitory design-build construction description (temporary works, earth retention, basement excavation, structure, MEP and fit-out, landscaping); durations and logic are illustrative.",
+        &["https://ga.ntu.edu.tw/main_ch/fileRename/fileRename.aspx?uid=40&fid=8188&kid=2&site_id=5"],
+        vec![
+            ex_task("A100", "1.1", "開工里程碑", "Commencement milestone", 0, 0.0, &[]),
+            ex_task("A110", "1.2", "細部設計及建照申請", "Detailed design and building permit", 150, 5.0, &[("A100", "FS", 0)]),
+            ex_task("A120", "1.3", "地質調查與測量", "Geotechnical investigation and survey", 60, 1.0, &[("A100", "SS", 15)]),
+            ex_task("B100", "2.1", "假設工程及圍籬", "Temporary works and hoarding", 45, 2.0, &[("A110", "FS", -30), ("A120", "FS", 0)]),
+            ex_task("B110", "2.2", "擋土壁工程", "Earth retention wall", 90, 5.0, &[("B100", "FS", 0)]),
+            ex_task("B120", "2.3", "基樁工程", "Pile foundation", 75, 4.0, &[("B110", "SS", 45)]),
+            ex_task("B130", "2.4", "地下室開挖及支撐", "Basement excavation and strutting", 105, 6.0, &[("B110", "FS", 0), ("B120", "SS", 60)]),
+            ex_task("C100", "3.1", "地下結構體", "Basement structure", 150, 10.0, &[("B130", "FS", 0)]),
+            ex_task("C110", "3.2", "地上結構體（低樓層）", "Superstructure (lower floors)", 150, 10.0, &[("C100", "SS", 90)]),
+            ex_task("C120", "3.3", "地上結構體（高樓層）", "Superstructure (upper floors)", 180, 13.0, &[("C110", "SS", 90)]),
+            ex_task("C130", "3.4", "屋頂防水工程", "Roof waterproofing", 45, 2.0, &[("C120", "FS", 28)]),
+            ex_task("D100", "4.1", "外牆及帷幕牆", "Exterior wall and curtain wall", 150, 6.0, &[("C110", "FS", 0), ("C120", "FF", 30)]),
+            ex_task("D110", "4.2", "室內裝修工程", "Interior fit-out", 180, 9.0, &[("C120", "SS", 60), ("D100", "SS", 60)]),
+            ex_task("E100", "5.1", "電梯及機電設備採購", "Lift and MEP equipment procurement", 345, 4.0, &[("A110", "FS", 180)]),
+            ex_task("E110", "5.2", "電氣工程", "Electrical works", 180, 4.0, &[("C110", "SS", 60), ("E100", "SS", 180)]),
+            ex_task("E120", "5.3", "給排水及消防工程", "Plumbing, drainage and fire services", 165, 4.0, &[("C100", "SS", 60), ("E110", "SS", 30)]),
+            ex_task("E130", "5.4", "空調及弱電工程", "HVAC and low-voltage systems", 120, 3.0, &[("E110", "SS", 45), ("D110", "FF", 0)]),
+            ex_task("E140", "5.5", "電梯安裝", "Lift installation", 90, 2.0, &[("C120", "FS", 0), ("E100", "FS", 0)]),
+            ex_task("F100", "6.1", "景觀及植栽工程", "Landscaping and planting", 90, 3.0, &[("D100", "FS", 0), ("C130", "FS", 0)]),
+            ex_task("F110", "6.2", "戶外鋪面及排水", "External paving and drainage", 75, 2.0, &[("F100", "SS", 30)]),
+            ex_task("F120", "6.3", "環境及安全監測", "Environmental and safety monitoring", 600, 1.0, &[("A100", "SF", 660)]),
+            ex_task("G100", "7.1", "機電測試及調整", "MEP testing and commissioning", 60, 2.0, &[("E110", "FS", 0), ("E120", "FS", 0), ("E130", "FS", 0), ("E140", "FS", 0), ("D110", "FS", 0)]),
+            ex_task("G110", "7.2", "消防及使用執照查驗", "Fire inspection and occupancy permit", 45, 1.0, &[("G100", "SS", 30), ("F100", "SS", 45)]),
+            ex_task("G120", "7.3", "缺失改善", "Defect rectification", 45, 1.0, &[("G110", "SS", 15)]),
+            ex_task("H100", "8.1", "竣工驗收里程碑", "Completion and acceptance milestone", 0, 0.0, &[("G100", "FS", 0), ("G110", "FS", 0), ("G120", "FS", 0), ("F110", "FS", 0), ("C130", "FS", 0)]),
+        ],
+        380,
+    )
+}
+
+fn example_bridge() -> Project {
+    make_example(
+        "橋樑：LNG 接收站棧橋工程（示範）",
+        "Bridge: LNG terminal trestle bridge (demonstration)",
+        "依公開資料建構之示範，非機關正式網圖。工項結構參考中油第三座 LNG 接收站棧橋工程公開說明（施工便橋、基樁、樁帽圍堰、基礎、墩柱、上部結構、護欄、伸縮縫）；工期與邏輯關係為示範建構，未抄錄任何機關核定網圖。",
+        "Demonstration constructed from public information; not an official agency network. Activity structure references the public description of the CPC third LNG terminal trestle bridge works (temporary access bridge, piles, pile-cap cofferdam, foundations, piers, superstructure, parapets, expansion joints); durations and logic are illustrative.",
+        &["http://www.twce.org.tw/modules/freecontent/include.php?fname=twce/paper/1475/3-1.htm"],
+        vec![
+            ex_task("A100", "1.1", "開工里程碑", "Commencement milestone", 0, 0.0, &[]),
+            ex_task("A110", "1.2", "細部設計及施工計畫", "Detailed design and construction plan", 120, 4.0, &[("A100", "FS", 0)]),
+            ex_task("A120", "1.3", "海域測量及地質調查", "Marine survey and geotechnical investigation", 60, 2.0, &[("A100", "SS", 15)]),
+            ex_task("B100", "2.1", "施工便橋", "Temporary access bridge", 120, 6.0, &[("A110", "FS", -30), ("A120", "FS", 0)]),
+            ex_task("B110", "2.2", "基樁打設", "Pile driving", 180, 11.0, &[("B100", "SS", 60)]),
+            ex_task("B120", "2.3", "樁帽圍堰工程", "Pile-cap cofferdam", 120, 8.0, &[("B110", "SS", 90)]),
+            ex_task("C100", "3.1", "基礎工程", "Foundation works", 150, 10.0, &[("B120", "SS", 60), ("B110", "FF", 30)]),
+            ex_task("C110", "3.2", "墩柱工程", "Pier columns", 165, 10.0, &[("C100", "SS", 75)]),
+            ex_task("C120", "3.3", "帽梁工程", "Pier cap beams", 105, 6.0, &[("C110", "SS", 90)]),
+            ex_task("D100", "4.1", "上部結構預鑄", "Superstructure precasting", 240, 10.0, &[("A110", "FS", 240)]),
+            ex_task("D110", "4.2", "上部結構吊裝", "Superstructure erection", 150, 10.0, &[("C120", "FS", 28), ("D100", "SS", 180), ("D100", "FF", 120)]),
+            ex_task("D120", "4.3", "橋面版工程", "Bridge deck slab", 105, 6.0, &[("D110", "SS", 60)]),
+            ex_task("E100", "5.1", "伸縮縫工程", "Expansion joints", 45, 2.0, &[("D120", "FS", 28)]),
+            ex_task("E110", "5.2", "護欄工程", "Parapets and railings", 75, 3.0, &[("D120", "SS", 45), ("E100", "FF", 0)]),
+            ex_task("E120", "5.3", "防蝕塗裝工程", "Anti-corrosion coating", 90, 3.0, &[("C110", "FS", 0), ("D110", "FF", 15)]),
+            ex_task("E130", "5.4", "管線支撐及照明", "Pipe supports and lighting", 90, 3.0, &[("D120", "SS", 30)]),
+            ex_task("E140", "5.5", "航道標誌及防撞設施", "Navigation marks and fenders", 60, 2.0, &[("C110", "FS", 30)]),
+            ex_task("F100", "6.1", "海域環境監測", "Marine environmental monitoring", 600, 1.0, &[("A100", "SF", 690)]),
+            ex_task("F110", "6.2", "施工便橋拆除", "Temporary access bridge removal", 60, 1.0, &[("D110", "FS", 0), ("E110", "SS", 30)]),
+            ex_task("G100", "7.1", "載重試驗及檢測", "Load testing and inspection", 45, 1.0, &[("E100", "FS", 0), ("E110", "FS", 0), ("E130", "FS", 0)]),
+            ex_task("G110", "7.2", "缺失改善", "Defect rectification", 45, 1.0, &[("G100", "SS", 15)]),
+            ex_task("H100", "8.1", "竣工驗收里程碑", "Completion and acceptance milestone", 0, 0.0, &[("G100", "FS", 0), ("G110", "FS", 0), ("E120", "FS", 0), ("E140", "FS", 0), ("F110", "FS", 0)]),
+        ],
+        360,
+    )
+}
+
+fn example_river() -> Project {
+    make_example(
+        "河川護岸：花蓮溪月眉護岸環境改善（示範）",
+        "River revetment: Hualien River Yuemei revetment improvement (demonstration)",
+        "依公開資料建構之示範，非機關正式網圖。工項結構參考水利署第九河川局花蓮溪月眉護岸（第2段）環境改善工程施工計畫公開資料（土方、混凝土基礎、襯排塊石、拋石、丁壩、混凝土塊、防汛道路、排水）；工期與邏輯關係為示範建構，未抄錄任何機關核定網圖。",
+        "Demonstration constructed from public information; not an official agency network. Activity structure references the public construction plan for the WRA Ninth River Management Office Hualien River Yuemei revetment (Section 2) environmental improvement works (earthworks, concrete foundation, pitched stone, riprap, groynes, concrete blocks, flood-access road, drainage); durations and logic are illustrative.",
+        &["https://www-ws.wra.gov.tw/Download.ashx?u=LzAwMS9VcGxvYWQvNDIxL3JlbGZpbGUvMC8xODgzMi8zOTU5MmYyMC03MzJkLTQ5MDAtYmQxNy0xMzA4NzE0OWI4ODcucGRm&n=Mi005pa95bel6KiI55WrLnBkZg%3d%3d"],
+        vec![
+            ex_task("A100", "1.1", "開工里程碑", "Commencement milestone", 0, 0.0, &[]),
+            ex_task("A110", "1.2", "測量放樣及施工計畫", "Survey setting-out and construction plan", 30, 2.0, &[("A100", "FS", 0)]),
+            ex_task("A120", "1.3", "施工便道及假設工程", "Access road and temporary works", 45, 3.0, &[("A110", "SS", 15)]),
+            ex_task("B100", "2.1", "土方開挖", "Earth excavation", 90, 11.0, &[("A120", "FS", 0)]),
+            ex_task("B110", "2.2", "圍堰及導排水", "Cofferdam and flow diversion", 60, 5.0, &[("B100", "SS", 30)]),
+            ex_task("C100", "3.1", "混凝土基礎", "Concrete foundation", 105, 14.0, &[("B100", "SS", 45), ("B110", "SS", 30)]),
+            ex_task("C110", "3.2", "襯排塊石", "Pitched stone revetment", 120, 16.0, &[("C100", "SS", 60)]),
+            ex_task("C120", "3.3", "拋石工程", "Riprap placement", 90, 10.0, &[("C110", "SS", 60)]),
+            ex_task("C130", "3.4", "丁壩工程", "Groyne works", 120, 8.0, &[("C100", "FS", 0)]),
+            ex_task("C140", "3.5", "混凝土塊吊放", "Concrete block placement", 75, 7.0, &[("C120", "SS", 45), ("C130", "SS", 45)]),
+            ex_task("D100", "4.1", "護岸回填及整坡", "Revetment backfill and slope trimming", 60, 5.0, &[("C110", "FF", 15), ("C140", "SS", 30)]),
+            ex_task("D110", "4.2", "排水溝及涵管", "Drainage ditches and culverts", 60, 5.0, &[("D100", "SS", 30)]),
+            ex_task("D120", "4.3", "防汛道路", "Flood-access road", 75, 6.0, &[("D100", "FS", 0), ("D110", "SS", 30)]),
+            ex_task("E100", "5.1", "植生綠化工程", "Vegetation and greening", 60, 3.0, &[("D120", "SS", 30), ("D100", "FF", 30)]),
+            ex_task("E110", "5.2", "汛期防災及水位監測", "Flood-season preparedness and water-level monitoring", 270, 1.0, &[("A100", "SF", 330)]),
+            ex_task("E120", "5.3", "圍堰拆除及河道整理", "Cofferdam removal and channel restoration", 30, 2.0, &[("C140", "FS", 0), ("C120", "FS", 0)]),
+            ex_task("F100", "6.1", "竣工測量及檢測", "As-built survey and testing", 30, 1.0, &[("D120", "FS", 0), ("E100", "SS", 30), ("E120", "FS", 0)]),
+            ex_task("F110", "6.2", "缺失改善", "Defect rectification", 30, 1.0, &[("F100", "SS", 15)]),
+            ex_task("H100", "7.1", "竣工驗收里程碑", "Completion and acceptance milestone", 0, 0.0, &[("F100", "FS", 0), ("F110", "FS", 0), ("E100", "FS", 0)]),
+        ],
+        200,
+    )
+}
+
+fn example_sewer() -> Project {
+    make_example(
+        "下水道管網：污水主幹管工程（示範）",
+        "Sewer network: trunk sewer works (demonstration)",
+        "依公開資料建構之示範，非機關正式網圖。工項結構參考高雄市中林路污水主幹管工程公開資料（潛盾、短管推進、人孔、工作井、截流設施）；工期與邏輯關係為示範建構，未抄錄任何機關核定網圖。",
+        "Demonstration constructed from public information; not an official agency network. Activity structure references the public Kaohsiung Zhonglin Road trunk sewer works information (shield tunnelling, short-pipe jacking, manholes, working shafts, interception facilities); durations and logic are illustrative.",
+        &["https://wrb.kcg.gov.tw/ConstructionResultsDetail.aspx?Cond=8eec1267-9701-4946-808a-31d0fd43970b"],
+        vec![
+            ex_task("A100", "1.1", "開工里程碑", "Commencement milestone", 0, 0.0, &[]),
+            ex_task("A110", "1.2", "管線調查及試挖", "Utility investigation and trial pits", 60, 3.0, &[("A100", "FS", 0)]),
+            ex_task("A120", "1.3", "交通維持及假設工程", "Traffic management and temporary works", 45, 2.0, &[("A110", "SS", 30)]),
+            ex_task("B100", "2.1", "工作井擋土開挖", "Working shaft retention and excavation", 120, 10.0, &[("A110", "FS", 0), ("A120", "SS", 15)]),
+            ex_task("B110", "2.2", "到達井施作", "Reception shaft construction", 150, 6.0, &[("B100", "SS", 60)]),
+            ex_task("B120", "2.3", "管片及管材採購", "Segment and pipe procurement", 240, 4.0, &[("A110", "FS", 60)]),
+            ex_task("C100", "3.1", "潛盾機組裝及試運轉", "Shield machine assembly and trial run", 60, 5.0, &[("B100", "FS", 0)]),
+            ex_task("C110", "3.2", "潛盾掘進及環片組裝", "Shield tunnelling and segment erection", 270, 22.0, &[("C100", "FS", 0), ("B110", "FF", 0), ("B120", "FF", 135)]),
+            ex_task("C120", "3.3", "短管推進工程", "Short-pipe jacking", 240, 14.0, &[("B110", "FS", 0)]),
+            ex_task("D100", "4.1", "人孔施作", "Manhole construction", 120, 8.0, &[("C110", "SS", 180), ("C120", "SS", 90)]),
+            ex_task("D110", "4.2", "截流設施工程", "Interception facilities", 105, 7.0, &[("D100", "SS", 45)]),
+            ex_task("D120", "4.3", "閘門及機電安裝", "Gate and MEP installation", 75, 4.0, &[("D110", "SS", 60)]),
+            ex_task("E100", "5.1", "管內清理及接頭處理", "Pipe cleaning and joint treatment", 60, 3.0, &[("C110", "FS", 0), ("C120", "FF", 15)]),
+            ex_task("E110", "5.2", "銜接既有管線", "Connection to existing sewers", 45, 3.0, &[("E100", "SS", 30), ("D110", "FS", 0)]),
+            ex_task("F100", "6.1", "回填及路面復舊", "Backfill and pavement reinstatement", 90, 3.0, &[("D100", "FS", 0), ("B110", "FS", 60)]),
+            ex_task("F110", "6.2", "交通維持及環境監測", "Traffic management and environmental monitoring", 480, 1.0, &[("A100", "SF", 540)]),
+            ex_task("F120", "6.3", "工作井回填復舊", "Working shaft backfill and reinstatement", 60, 2.0, &[("D100", "FS", 0)]),
+            ex_task("G100", "7.1", "CCTV 檢視及水密試驗", "CCTV inspection and watertightness test", 45, 2.0, &[("E110", "FS", 0), ("E100", "FS", 0), ("D120", "FS", 0)]),
+            ex_task("G110", "7.2", "缺失改善", "Defect rectification", 45, 1.0, &[("G100", "SS", 15), ("F100", "SS", 45)]),
+            ex_task("H100", "8.1", "竣工驗收里程碑", "Completion and acceptance milestone", 0, 0.0, &[("G100", "FS", 0), ("G110", "FS", 0), ("F100", "FS", 0), ("F120", "FS", 0)]),
+        ],
+        270,
+    )
+}
+
+fn example_road() -> Project {
+    make_example(
+        "道路：新闢道路工程（示範）",
+        "Road: new road construction (demonstration)",
+        "依公開資料建構之示範，非機關正式網圖。工項結構參考公路局國道10號里港交流道至新威大橋新闢道路工程公開資料（清除掘除、路堤填築、排水、級配底層、瀝青鋪面、護欄、照明、號誌、景觀）；工期與邏輯關係為示範建構，未抄錄任何機關核定網圖。",
+        "Demonstration constructed from public information; not an official agency network. Activity structure references the public Highway Bureau new road works from the National Freeway No. 10 Ligang Interchange to Xinwei Bridge (clearing and grubbing, embankment fill, drainage, graded base, asphalt paving, guardrails, lighting, signals, landscaping); durations and logic are illustrative.",
+        &["https://ws.thb.gov.tw/Download.ashx?u=LzAwMS9VcGxvYWQvNDY4L3JlbGZpbGUvMTI3NTEvNDExMi8yNWI2YTM5ZC0xMjc2LTQyNzMtYjFkOS01NWVkNTE0YWNlMmMucGRm&n=5Y%2BwMjfnlLLnt5rlu7bkvLjkuIDmqJnmlrDlu7rlt6XnqIsxMTXlubQ25pyI5qqi5qC45pyI5aCxLnBkZg%3D%3D"],
+        vec![
+            ex_task("A100", "1.1", "開工里程碑", "Commencement milestone", 0, 0.0, &[]),
+            ex_task("A110", "1.2", "測量放樣及施工計畫", "Survey setting-out and construction plan", 45, 2.0, &[("A100", "FS", 0)]),
+            ex_task("A120", "1.3", "清除及掘除", "Clearing and grubbing", 60, 3.0, &[("A110", "SS", 15)]),
+            ex_task("B100", "2.1", "軟弱地盤改良", "Soft ground improvement", 120, 8.0, &[("A120", "SS", 30)]),
+            ex_task("B110", "2.2", "路堤填築及壓實", "Embankment fill and compaction", 210, 17.0, &[("B100", "SS", 60), ("A120", "FS", 0)]),
+            ex_task("B120", "2.3", "擋土牆工程", "Retaining walls", 150, 6.0, &[("B110", "SS", 90)]),
+            ex_task("B130", "2.4", "邊坡防護工程", "Slope protection works", 120, 3.0, &[("B120", "SS", 60)]),
+            ex_task("C100", "3.1", "排水箱涵及邊溝", "Drainage box culverts and side ditches", 180, 11.0, &[("B110", "SS", 60)]),
+            ex_task("C110", "3.2", "匝道及交叉路口路基", "Ramp and junction subgrade", 150, 8.0, &[("B110", "SS", 120)]),
+            ex_task("D100", "4.1", "級配底層", "Graded aggregate base", 105, 8.0, &[("B110", "FS", 28), ("C100", "FF", 15)]),
+            ex_task("D110", "4.2", "瀝青鋪面（基層）", "Asphalt paving (binder course)", 75, 6.0, &[("D100", "SS", 45)]),
+            ex_task("D120", "4.3", "瀝青鋪面（面層）", "Asphalt paving (surface course)", 60, 7.0, &[("D110", "FS", 0), ("C110", "FS", 28)]),
+            ex_task("E100", "5.1", "護欄工程", "Guardrails", 75, 4.0, &[("D110", "SS", 30), ("D120", "FF", 15)]),
+            ex_task("E110", "5.2", "標線及標誌", "Road markings and signs", 45, 2.0, &[("D120", "SS", 30)]),
+            ex_task("E120", "5.3", "照明工程", "Road lighting", 90, 4.0, &[("C100", "FS", 0), ("D100", "SS", 30)]),
+            ex_task("E130", "5.4", "號誌工程", "Traffic signals", 75, 3.0, &[("E120", "SS", 45), ("D120", "FF", 0)]),
+            ex_task("F100", "6.1", "景觀植栽工程", "Landscaping and planting", 90, 4.0, &[("B120", "FS", 0), ("B130", "FS", 0), ("D120", "SS", 15)]),
+            ex_task("F110", "6.2", "環境及交通監測", "Environmental and traffic monitoring", 540, 1.0, &[("A100", "SF", 570)]),
+            ex_task("G100", "7.1", "通車前查驗及試驗", "Pre-opening inspection and testing", 45, 2.0, &[("D120", "FS", 0), ("E100", "FS", 0), ("E110", "FS", 0), ("E130", "FS", 0)]),
+            ex_task("G110", "7.2", "缺失改善", "Defect rectification", 45, 1.0, &[("G100", "SS", 15), ("F100", "SS", 45)]),
+            ex_task("H100", "8.1", "竣工驗收里程碑", "Completion and acceptance milestone", 0, 0.0, &[("G100", "FS", 0), ("G110", "FS", 0), ("F100", "FS", 0)]),
+        ],
+        240,
+    )
+}
+
+pub fn example_ids() -> [&'static str; 6] {
+    ["wastewater", "building", "bridge", "river", "sewer", "road"]
+}
+
+fn example_by_id(id: &str) -> Option<Project> {
+    match id {
+        "" | "wastewater" => Some(example_project()),
+        "building" => Some(example_building()),
+        "bridge" => Some(example_bridge()),
+        "river" => Some(example_river()),
+        "sewer" => Some(example_sewer()),
+        "road" => Some(example_road()),
+        _ => None,
+    }
+}
+
 // ---------------- CSV ----------------
 
 fn csv_escape(s: &str) -> String {
@@ -804,10 +1038,35 @@ async fn api_cpm(Json(req): Json<CpmReq>) -> impl IntoResponse {
         Err(m) => err(m).into_response(),
     }
 }
-async fn api_example() -> impl IntoResponse {
-    let p = example_project();
-    let cpm = run_cpm(&p, 0, &HashMap::new()).ok();
-    Json(json!({"project": p, "cpm": cpm}))
+#[derive(Deserialize)]
+struct ExampleQuery {
+    #[serde(default)]
+    id: String,
+}
+async fn api_example(Query(q): Query<ExampleQuery>) -> impl IntoResponse {
+    match example_by_id(&q.id) {
+        Some(p) => {
+            let cpm = run_cpm(&p, 0, &HashMap::new()).ok();
+            Json(json!({"project": p, "cpm": cpm})).into_response()
+        }
+        None => err(format!("unknown example id: {}", q.id)).into_response(),
+    }
+}
+async fn api_examples() -> impl IntoResponse {
+    let examples: Vec<serde_json::Value> = example_ids().iter().map(|id| {
+        let p = example_by_id(id).unwrap();
+        let cpm = run_cpm(&p, 0, &HashMap::new()).ok();
+        json!({
+            "id": id, "name": p.name, "name_en": p.name_en,
+            "is_synthetic": p.is_synthetic, "source_urls": p.source_urls,
+            "task_count": p.tasks.len(),
+            "relation_count": p.tasks.iter().map(|t| t.preds.len()).sum::<usize>(),
+            "duration": cpm.as_ref().map(|c| c.duration),
+            "finish_date": cpm.as_ref().map(|c| c.finish_date.clone()),
+            "critical_path": cpm.as_ref().map(|c| c.critical_path.clone()).unwrap_or_default(),
+        })
+    }).collect();
+    Json(json!({"examples": examples}))
 }
 async fn api_get_project() -> impl IntoResponse {
     match load_project() {
@@ -901,6 +1160,7 @@ async fn main() {
         .route("/", get(|| async { Html(INDEX) }))
         .route("/api/health", get(health))
         .route("/api/example", get(api_example))
+        .route("/api/examples", get(api_examples))
         .route("/api/project", get(api_get_project).put(api_put_project))
         .route("/api/cpm", post(api_cpm))
         .route("/api/import", post(api_import))
@@ -1016,6 +1276,45 @@ mod tests {
         let b = p.baseline.as_ref().unwrap();
         assert_eq!(b.entries["C120"].es, 330);
         assert_eq!(b.entries["H100"].ef, 1050);
+    }
+
+
+    #[test]
+    fn example_library_regression() {
+        // (id, tasks, (FS, SS, FF, SF), duration, finish, critical path, source URL prefix)
+        let cases: &[(&str, usize, (usize, usize, usize, usize), i64, &str, &[&str], &str)] = &[
+            ("wastewater", 32, (40, 11, 4, 0), 1050, "2028-11-16", &["A100", "A110", "B100", "B110", "C120", "D100", "F120", "F160", "F170", "G110", "G120", "G130", "G140", "G150", "H100"], "nlma.gov.tw"),
+            ("building", 25, (23, 16, 2, 1), 945, "2028-08-03", &["A100", "A110", "B100", "B110", "B120", "B130", "C100", "C110", "C120", "D100", "D110", "E130", "G100", "G110", "G120", "H100"], "https://ga.ntu.edu.tw/main_ch/fileRename/fileRename.aspx?uid"),
+            ("bridge", 22, (17, 12, 4, 1), 896, "2028-06-15", &["A100", "A110", "B100", "B110", "B120", "C100", "C110", "C120", "D110", "D120", "E110", "E100", "G100", "G110", "H100"], "http://www.twce.org.tw/modules/freecontent/include.php?fname"),
+            ("river", 19, (11, 14, 2, 1), 495, "2027-05-11", &["A100", "A110", "A120", "B100", "B110", "C100", "C110", "C120", "C140", "D100", "D110", "D120", "F100", "F110", "H100"], "https://www-ws.wra.gov.tw/Download.ashx?u=LzAwMS9VcGxvYWQvND"),
+            ("sewer", 20, (18, 10, 3, 1), 675, "2027-11-07", &["A100", "A110", "B100", "C100", "C110", "D100", "D110", "E110", "G100", "G110", "H100"], "https://wrb.kcg.gov.tw/ConstructionResultsDetail.aspx?Cond=8"),
+            ("road", 21, (15, 15, 3, 1), 598, "2027-08-22", &["A100", "A110", "A120", "B100", "B110", "D100", "D110", "D120", "E100", "E110", "G100", "G110", "H100"], "https://ws.thb.gov.tw/Download.ashx?u=LzAwMS9VcGxvYWQvNDY4L3"),
+        ];
+        assert_eq!(example_ids().len(), 6);
+        assert!(example_by_id("nope").is_none());
+        for (id, n, rel, dur, fin, crit, url_prefix) in cases {
+            let p = example_by_id(id).unwrap_or_else(|| panic!("example {id}"));
+            assert!(p.is_synthetic, "{id}");
+            assert!(p.source.contains("依公開資料建構之示範，非機關正式網圖"), "{id} source label");
+            assert!(p.source_en.contains("not an official agency network"), "{id} source_en label");
+            assert!(p.source_urls.iter().any(|u| u.contains(url_prefix)), "{id} source url");
+            assert_eq!(p.tasks.len(), *n, "{id} task count");
+            let w: f64 = p.tasks.iter().map(|t| t.weight).sum();
+            assert!((w - 100.0).abs() < 1e-9, "{id} weights sum {w}");
+            for t in &p.tasks {
+                assert!(!t.name_en.is_empty() && t.name_en.is_ascii(), "{id} {} name_en", t.code);
+            }
+            let (mut fs, mut ss, mut ff, mut sf) = (0, 0, 0, 0);
+            for t in &p.tasks { for pr in &t.preds {
+                match pr.rel.as_str() { "FS" => fs += 1, "SS" => ss += 1, "FF" => ff += 1, "SF" => sf += 1, other => panic!("{id} bad rel {other}") }
+            }}
+            assert_eq!((fs, ss, ff, sf), *rel, "{id} relation counts");
+            let r = run_cpm(&p, 0, &HashMap::new()).unwrap();
+            assert_eq!(r.duration, *dur, "{id} duration");
+            assert_eq!(r.finish_date, *fin, "{id} finish");
+            assert_eq!(r.critical_path, *crit, "{id} critical path");
+            assert!(p.baseline.is_some(), "{id} baseline");
+        }
     }
 
     #[test]

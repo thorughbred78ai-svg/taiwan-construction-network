@@ -61,7 +61,8 @@ footer{color:var(--mut);font-size:12.5px;text-align:center;padding:18px;line-hei
       <label>要徑門檻 TF≤ <input id="threshold" type="number" value="0" style="width:56px"> 天</label>
     </div>
     <div class="toolbar" style="margin-top:10px">
-      <button id="btnExample">載入示範網圖</button>
+      <label>範例庫 <select id="exampleSelect"></select></label>
+      <button id="btnExample">載入範例</button>
       <button id="btnSave" class="ghost">儲存至伺服器</button>
       <button id="btnLoad" class="ghost">讀取伺服器存檔</button>
       <button id="btnAdd" class="ghost">新增工項</button>
@@ -129,12 +130,12 @@ footer{color:var(--mut);font-size:12.5px;text-align:center;padding:18px;line-hei
 "use strict";
 const $=id=>document.getElementById(id);
 let lang=localStorage.getItem("taiwan-construction-network-lang")||"zh";
-let project=null,cpm=null,baseCpm=null,delays={};
+let project=null,cpm=null,baseCpm=null,delays={},examples=[];
 const DICT={
 "台灣公共工程施工網圖管控平台":"Taiwan Public-Works Construction Network (CPM) Platform",
 "要徑法（CPM）網圖・甘特圖・基準比較・S 曲線・延誤情境模擬（離線可用，無外部圖表庫）":"Critical Path Method network, Gantt chart, baseline variance, S-curve and delay simulation (offline, no external chart library)",
 "專案名稱":"Project name","開工日":"Start date","資料日期":"Data date","要徑門檻 TF≤":"Critical threshold TF ≤","天":"days",
-"載入示範網圖":"Load demonstration network","儲存至伺服器":"Save to server","讀取伺服器存檔":"Load server copy",
+"載入示範網圖":"Load demonstration network","範例庫":"Example library","載入範例":"Load example","儲存至伺服器":"Save to server","讀取伺服器存檔":"Load server copy",
 "新增工項":"Add activity","建立基準快照":"Take baseline snapshot","匯入":"Import",
 "匯出 CSV":"Export CSV","匯出 JSON":"Export JSON","匯出 MS Project XML":"Export MS Project XML",
 "延誤情境模擬（不改原始資料）":"Delay scenario simulation (original data unchanged)","工項":"Activity","延誤":"Delay",
@@ -453,7 +454,12 @@ function render(){
 }
 async function loadProject(p){project=p;delays={};syncHeader();await recalc();}
 
-$("btnExample").onclick=async()=>{const j=await api("/api/example");showWarnings([]);await loadProject(j.project);};
+function renderExampleOptions(){
+  const sel=$("exampleSelect");const cur=sel.value||"wastewater";
+  sel.innerHTML=examples.map(e=>`<option value="${esc(e.id)}">${esc(lang==="en"?(e.name_en||e.name):e.name)} (${e.task_count}/${e.duration}d)</option>`).join("");
+  sel.value=examples.some(e=>e.id===cur)?cur:"wastewater";
+}
+$("btnExample").onclick=async()=>{const id=$("exampleSelect").value||"wastewater";const j=await api("/api/example?id="+encodeURIComponent(id));showWarnings([]);await loadProject(j.project);};
 $("btnSave").onclick=async()=>{try{await api("/api/project",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(project)});alert(t("已儲存。"));}catch(e){showError(e.message);}};
 $("btnLoad").onclick=async()=>{const j=await api("/api/project");await loadProject(j.project);alert(j.saved?t("已讀取伺服器存檔。"):t("伺服器尚無存檔，已載入示範網圖。"));};
 $("btnAdd").onclick=()=>{
@@ -503,11 +509,13 @@ $("langBtn").onclick=()=>{
   lang=lang==="en"?"zh":"en";
   localStorage.setItem("taiwan-construction-network-lang",lang);
   document.documentElement.lang=lang==="en"?"en":"zh-Hant";
+  document.title=lang==="en"?"Taiwan Public-Works Construction Network (CPM) Platform":"台灣公共工程施工網圖管控平台";
   $("langBtn").textContent=lang==="en"?"ZH-TW":"English";
-  syncHeader();render();translateTree(document.body);
+  renderExampleOptions();syncHeader();render();translateTree(document.body);
 };
 (async()=>{
-  if(lang==="en"){$("langBtn").textContent="ZH-TW";document.documentElement.lang="en";}
+  if(lang==="en"){$("langBtn").textContent="ZH-TW";document.documentElement.lang="en";document.title="Taiwan Public-Works Construction Network (CPM) Platform";}
+  try{const ej=await api("/api/examples");examples=ej.examples||[];renderExampleOptions();}catch(e){showError(e.message);}
   const j=await api("/api/project");
   await loadProject(j.project);
 })();

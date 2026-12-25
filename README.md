@@ -24,6 +24,7 @@ Rust axum 單一服務（綁 `127.0.0.1:8910`，前端內嵌 binary、無外部�
 - **S 曲線**：依權重累計預定% vs 實際%（資料日期止）
 - **匯入/匯出**：CSV、JSON、MS Project XML（MSPDI）子集（Tasks/WBS/工期/里程碑/PredecessorLink/lag；匯入後重跑 CPM，無法對應欄位列 warnings；工期以每日 8 工時換算）
 - **雙語介面**：繁體中文 / English 即時切換（字典式 i18n、localStorage、MutationObserver，含 placeholder/tooltip/alert/confirm；選項 value 與儲存資料不變）
+- **範例庫**：6 類一鍵載入示範網圖（污水處理廠、建築物、橋樑、河川護岸、下水道管網、道路），皆依公開資料建構並標明來源與「非機關正式網圖」，工項雙語名稱
 - **持久化**：後端 JSON（`data/project.json`，固定檔名防路徑穿越、原子寫入、2MB 上限、結構驗證）
 
 ## 查詢結論（設計依據）
@@ -47,11 +48,34 @@ CPM 關係統一轉開始時間限制（F=S+D）：FS: Ss≥Fp+lag；SS: Ss≥Sp
 - 資料日期 2027-02-25（第 420 天）示範實際進度：預定 52.2%、實際（權重）47.0%、差異 −5.2%
 - 延誤模擬驗證：C120 +30 天 → 完工 +30 天（2028-12-16）；C160 +100 天 → 完工不變（浮時吸收）
 
+### 範例庫（6 範例，UI 一鍵載入切換）
+
+v1.1.0 新增建築物、橋樑、河川護岸、下水道管網、道路五類範例，連同原污水處理廠共 6 範例。每一範例皆**依公開資料建構之示範，非機關正式網圖**（`is_synthetic=true`），工項結構依下表公開來源，工期、前置關係（FS/SS/FF/SF+lag）與示範進度為示範建構，工項名稱雙語（繁中/English），權重合計 100%。下表工項數/關係數/總工期與下列要徑為 CPM 實算結果，亦為 `cargo test` 迴歸基準（開工日皆 2026-01-01）：
+
+| 範例 | 工項數 | 關係數 | 總工期（天） | 公開來源 |
+|---|---|---|---|---|
+| 污水處理廠 | 32 | 55 | 1050 | [來源](https://www.nlma.gov.tw/ch/titlelist/latestnews/15984) |
+| 建築物（學生宿舍統包） | 25 | 42 | 945 | [來源](https://ga.ntu.edu.tw/main_ch/fileRename/fileRename.aspx?uid=40&fid=8188&kid=2&site_id=5) |
+| 橋樑（LNG 棧橋） | 22 | 34 | 896 | [來源](http://www.twce.org.tw/modules/freecontent/include.php?fname=twce/paper/1475/3-1.htm) |
+| 河川護岸（月眉護岸） | 19 | 28 | 495 | [來源](https://www-ws.wra.gov.tw/Download.ashx?u=LzAwMS9VcGxvYWQvNDIxL3JlbGZpbGUvMC8xODgzMi8zOTU5MmYyMC03MzJkLTQ5MDAtYmQxNy0xMzA4NzE0OWI4ODcucGRm&n=Mi005pa95bel6KiI55WrLnBkZg%3d%3d) |
+| 下水道管網（污水主幹管） | 20 | 32 | 675 | [來源](https://wrb.kcg.gov.tw/ConstructionResultsDetail.aspx?Cond=8eec1267-9701-4946-808a-31d0fd43970b) |
+| 道路（新闢道路） | 21 | 34 | 598 | [來源](https://ws.thb.gov.tw/Download.ashx?u=LzAwMS9VcGxvYWQvNDY4L3JlbGZpbGUvMTI3NTEvNDExMi8yNWI2YTM5ZC0xMjc2LTQyNzMtYjFkOS01NWVkNTE0YWNlMmMucGRm&n=5Y%2BwMjfnlLLnt5rlu7bkvLjkuIDmqJnmlrDlu7rlt6XnqIsxMTXlubQ25pyI5qqi5qC45pyI5aCxLnBkZg%3D%3D) |
+
+要徑（依 ES 排序）：
+
+- **污水處理廠（1050 天）**：A100 開工 → A110 細部設計送審 → B100 整地 → B110 基樁 → C120 生物反應池池槽 → D100 防水及試水 → F120 生物反應機械安裝 → F160 電氣安裝 → F170 儀控安裝校正 → G110 單機試運轉 → G120 清水聯動 → G130 進水培養 → G140 性能驗證 → G150 缺失改善 → H100 竣工驗收
+- **建築物（學生宿舍統包）（945 天，完工 2028-08-03）**：A100 開工里程碑 → A110 細部設計及建照申請 → B100 假設工程及圍籬 → B110 擋土壁工程 → B120 基樁工程 → B130 地下室開挖及支撐 → C100 地下結構體 → C110 地上結構體（低樓層） → C120 地上結構體（高樓層） → D100 外牆及帷幕牆 → D110 室內裝修工程 → E130 空調及弱電工程 → G100 機電測試及調整 → G110 消防及使用執照查驗 → G120 缺失改善 → H100 竣工驗收里程碑
+- **橋樑（LNG 棧橋）（896 天，完工 2028-06-15）**：A100 開工里程碑 → A110 細部設計及施工計畫 → B100 施工便橋 → B110 基樁打設 → B120 樁帽圍堰工程 → C100 基礎工程 → C110 墩柱工程 → C120 帽梁工程 → D110 上部結構吊裝 → D120 橋面版工程 → E110 護欄工程 → E100 伸縮縫工程 → G100 載重試驗及檢測 → G110 缺失改善 → H100 竣工驗收里程碑
+- **河川護岸（月眉護岸）（495 天，完工 2027-05-11）**：A100 開工里程碑 → A110 測量放樣及施工計畫 → A120 施工便道及假設工程 → B100 土方開挖 → B110 圍堰及導排水 → C100 混凝土基礎 → C110 襯排塊石 → C120 拋石工程 → C140 混凝土塊吊放 → D100 護岸回填及整坡 → D110 排水溝及涵管 → D120 防汛道路 → F100 竣工測量及檢測 → F110 缺失改善 → H100 竣工驗收里程碑
+- **下水道管網（污水主幹管）（675 天，完工 2027-11-07）**：A100 開工里程碑 → A110 管線調查及試挖 → B100 工作井擋土開挖 → C100 潛盾機組裝及試運轉 → C110 潛盾掘進及環片組裝 → D100 人孔施作 → D110 截流設施工程 → E110 銜接既有管線 → G100 CCTV 檢視及水密試驗 → G110 缺失改善 → H100 竣工驗收里程碑
+- **道路（新闢道路）（598 天，完工 2027-08-22）**：A100 開工里程碑 → A110 測量放樣及施工計畫 → A120 清除及掘除 → B100 軟弱地盤改良 → B110 路堤填築及壓實 → D100 級配底層 → D110 瀝青鋪面（基層） → D120 瀝青鋪面（面層） → E100 護欄工程 → E110 標線及標誌 → G100 通車前查驗及試驗 → G110 缺失改善 → H100 竣工驗收里程碑
+
 ## API
 
 ```bash
 curl http://127.0.0.1:8910/api/health
-curl http://127.0.0.1:8910/api/example          # 內建示範 + CPM 結果
+curl http://127.0.0.1:8910/api/examples         # 範例庫清單（6 範例：工項/關係/總工期/要徑/來源）
+curl "http://127.0.0.1:8910/api/example?id=building"  # 指定範例 + CPM 結果（id: wastewater|building|bridge|river|sewer|road，省略=wastewater）
 curl http://127.0.0.1:8910/api/project          # 讀取存檔（無存檔回示範）
 curl -X PUT http://127.0.0.1:8910/api/project -H 'content-type: application/json' -d @project.json
 curl -X POST http://127.0.0.1:8910/api/cpm -H 'content-type: application/json' \
@@ -120,6 +144,7 @@ A single Rust axum service (binds `127.0.0.1:8910`, front end embedded in the bi
 - **S-curve**: weighted cumulative planned % vs actual % (up to the data date)
 - **Import/export**: CSV, JSON and an MS Project XML (MSPDI) subset (Tasks/WBS/duration/milestone/PredecessorLink/lag; CPM re-runs after import, unmapped fields reported as warnings; durations converted at 8 working hours/day)
 - **Bilingual UI**: Traditional Chinese / English instant switching (dictionary i18n, localStorage, MutationObserver, including placeholder/tooltip/alert/confirm; option values and stored data unchanged)
+- **Example library**: 6 one-click demonstration networks (wastewater treatment plant, building, bridge, river revetment, sewer network, road), each constructed from public information with its source cited and labelled "not an official agency network", with bilingual activity names
 - **Persistence**: backend JSON (`data/project.json`, fixed filename against path traversal, atomic write, 2 MB cap, structural validation)
 
 ## Research conclusions (design basis)
@@ -143,11 +168,34 @@ CPM calibration at build time (also the `cargo test` regression baseline):
 - Illustrative actuals at data date 2027-02-25 (day 420): planned 52.2%, actual (weighted) 47.0%, variance −5.2%
 - Delay simulation checks: C120 +30 days → finish +30 days (2028-12-16); C160 +100 days → finish unchanged (absorbed by float)
 
+### Example library (6 examples, one-click loading in the UI)
+
+v1.1.0 adds building, bridge, river revetment, sewer network and road examples, for 6 in total with the original wastewater treatment plant. Every example is a **demonstration constructed from public information; not an official agency network** (`is_synthetic=true`): activity structure follows the public source below, while durations, predecessor relations (FS/SS/FF/SF + lag) and illustrative progress are constructed for demonstration. Activity names are bilingual (Traditional Chinese / English) and weights sum to 100%. Activity/relation counts, durations and critical paths below are CPM-computed and are also the `cargo test` regression baseline (all start 2026-01-01):
+
+| Example | Activities | Relations | Duration (days) | Public source |
+|---|---|---|---|---|
+| Wastewater treatment plant | 32 | 55 | 1050 | [Source](https://www.nlma.gov.tw/ch/titlelist/latestnews/15984) |
+| Building (student dormitory design-build) | 25 | 42 | 945 | [Source](https://ga.ntu.edu.tw/main_ch/fileRename/fileRename.aspx?uid=40&fid=8188&kid=2&site_id=5) |
+| Bridge (LNG trestle) | 22 | 34 | 896 | [Source](http://www.twce.org.tw/modules/freecontent/include.php?fname=twce/paper/1475/3-1.htm) |
+| River revetment (Yuemei) | 19 | 28 | 495 | [Source](https://www-ws.wra.gov.tw/Download.ashx?u=LzAwMS9VcGxvYWQvNDIxL3JlbGZpbGUvMC8xODgzMi8zOTU5MmYyMC03MzJkLTQ5MDAtYmQxNy0xMzA4NzE0OWI4ODcucGRm&n=Mi005pa95bel6KiI55WrLnBkZg%3d%3d) |
+| Sewer network (trunk sewer) | 20 | 32 | 675 | [Source](https://wrb.kcg.gov.tw/ConstructionResultsDetail.aspx?Cond=8eec1267-9701-4946-808a-31d0fd43970b) |
+| Road (new road) | 21 | 34 | 598 | [Source](https://ws.thb.gov.tw/Download.ashx?u=LzAwMS9VcGxvYWQvNDY4L3JlbGZpbGUvMTI3NTEvNDExMi8yNWI2YTM5ZC0xMjc2LTQyNzMtYjFkOS01NWVkNTE0YWNlMmMucGRm&n=5Y%2BwMjfnlLLnt5rlu7bkvLjkuIDmqJnmlrDlu7rlt6XnqIsxMTXlubQ25pyI5qqi5qC45pyI5aCxLnBkZg%3D%3D) |
+
+Critical paths (in ES order):
+
+- **Wastewater treatment plant (1050 days)**: A100 commencement → A110 detailed design → B100 grading → B110 piles → C120 bioreactor structure → D100 waterproofing & water test → F120 bioreactor mechanical installation → F160 electrical installation → F170 instrumentation calibration → G110 individual test run → G120 clean-water integrated run → G130 seeding & acclimation → G140 performance verification → G150 defect rectification → H100 completion & acceptance
+- **Building (student dormitory design-build) (945 days, finish 2028-08-03)**: A100 Commencement milestone → A110 Detailed design and building permit → B100 Temporary works and hoarding → B110 Earth retention wall → B120 Pile foundation → B130 Basement excavation and strutting → C100 Basement structure → C110 Superstructure (lower floors) → C120 Superstructure (upper floors) → D100 Exterior wall and curtain wall → D110 Interior fit-out → E130 HVAC and low-voltage systems → G100 MEP testing and commissioning → G110 Fire inspection and occupancy permit → G120 Defect rectification → H100 Completion and acceptance milestone
+- **Bridge (LNG trestle) (896 days, finish 2028-06-15)**: A100 Commencement milestone → A110 Detailed design and construction plan → B100 Temporary access bridge → B110 Pile driving → B120 Pile-cap cofferdam → C100 Foundation works → C110 Pier columns → C120 Pier cap beams → D110 Superstructure erection → D120 Bridge deck slab → E110 Parapets and railings → E100 Expansion joints → G100 Load testing and inspection → G110 Defect rectification → H100 Completion and acceptance milestone
+- **River revetment (Yuemei) (495 days, finish 2027-05-11)**: A100 Commencement milestone → A110 Survey setting-out and construction plan → A120 Access road and temporary works → B100 Earth excavation → B110 Cofferdam and flow diversion → C100 Concrete foundation → C110 Pitched stone revetment → C120 Riprap placement → C140 Concrete block placement → D100 Revetment backfill and slope trimming → D110 Drainage ditches and culverts → D120 Flood-access road → F100 As-built survey and testing → F110 Defect rectification → H100 Completion and acceptance milestone
+- **Sewer network (trunk sewer) (675 days, finish 2027-11-07)**: A100 Commencement milestone → A110 Utility investigation and trial pits → B100 Working shaft retention and excavation → C100 Shield machine assembly and trial run → C110 Shield tunnelling and segment erection → D100 Manhole construction → D110 Interception facilities → E110 Connection to existing sewers → G100 CCTV inspection and watertightness test → G110 Defect rectification → H100 Completion and acceptance milestone
+- **Road (new road) (598 days, finish 2027-08-22)**: A100 Commencement milestone → A110 Survey setting-out and construction plan → A120 Clearing and grubbing → B100 Soft ground improvement → B110 Embankment fill and compaction → D100 Graded aggregate base → D110 Asphalt paving (binder course) → D120 Asphalt paving (surface course) → E100 Guardrails → E110 Road markings and signs → G100 Pre-opening inspection and testing → G110 Defect rectification → H100 Completion and acceptance milestone
+
 ## API
 
 ```bash
 curl http://127.0.0.1:8910/api/health
-curl http://127.0.0.1:8910/api/example          # built-in demonstration + CPM result
+curl http://127.0.0.1:8910/api/examples         # example library catalogue (6 examples: activities/relations/duration/critical path/source)
+curl "http://127.0.0.1:8910/api/example?id=building"  # one example + CPM result (id: wastewater|building|bridge|river|sewer|road; omitted = wastewater)
 curl http://127.0.0.1:8910/api/project          # load saved project (demonstration if none)
 curl -X PUT http://127.0.0.1:8910/api/project -H 'content-type: application/json' -d @project.json
 curl -X POST http://127.0.0.1:8910/api/cpm -H 'content-type: application/json' \
