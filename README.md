@@ -86,6 +86,10 @@ curl -X POST http://127.0.0.1:8910/api/export -H 'content-type: application/json
   -d '{"format": "csv|json|xml", "project": {...}}'
 ```
 
+## Telegram 查詢與推播範例
+
+[`telegram/`](telegram/) 提供標準函式庫 Python Bot 範例：`/status`、`/examples`、`/example`、`/project`、`/tasks` 指令查詢與工項變更訂閱推播。token 只走環境變數、chat id 白名單，詳見 [telegram/README.md](telegram/README.md)。
+
 ## 建置與執行
 
 ```bash
@@ -205,6 +209,10 @@ curl -X POST http://127.0.0.1:8910/api/import -H 'content-type: application/json
 curl -X POST http://127.0.0.1:8910/api/export -H 'content-type: application/json' \
   -d '{"format": "csv|json|xml", "project": {...}}'
 ```
+
+## Telegram query & push example
+
+[`telegram/`](telegram/) contains a standard-library Python bot example: `/status`, `/examples`, `/example`, `/project`, `/tasks` queries plus task-change subscription pushes. Token via environment only, chat-ID allow-list; see [telegram/README.md](telegram/README.md).
 
 ## Build & run
 
