@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>台灣公共工程施工網圖管控平台</title>
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#1c2733;--mut:#5b6b7a;--line:#d7dee5;--acc:#0f6f8f;--crit:#c62828;--ok:#1e7d32}
+*{box-sizing:border-box}body{margin:0;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+header{background:#10394d;color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0}header p{margin:4px 0 0;font-size:13px;opacity:.85}
+button{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px}
+button.ghost{background:#fff;color:var(--acc);border:1px solid var(--acc)}
+button.danger{background:#fff;color:var(--crit);border:1px solid var(--crit);padding:3px 8px}
+button:hover{opacity:.88}
+main{max-width:1500px;margin:0 auto;padding:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:14px}
+.card h2{font-size:16px;margin:0 0 10px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.toolbar label{font-size:13px;color:var(--mut)}
+input,select{border:1px solid var(--line);border-radius:5px;padding:5px 6px;font-size:13px;background:#fff;color:var(--ink)}
+input[type=number]{width:64px}input.code{width:62px}input.wbs{width:52px}input.nm{width:170px}input.preds{width:190px}input.reason{width:170px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px}
+.stat{background:#eef5f8;border-radius:8px;padding:10px}.stat b{display:block;font-size:20px;color:#10394d}.stat span{font-size:12px;color:var(--mut)}
+.banner{background:#fff8e1;border:1px solid #e6c65c;border-radius:8px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+.banner a{color:var(--acc)}
+#error{display:none;background:#fdecea;border:1px solid #e57373;color:#7f1414;border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:13px;white-space:pre-wrap}
+#warnings{display:none;background:#fff8e1;border:1px solid #e6c65c;border-radius:8px;padding:10px 12px;margin-bottom:14px;font-size:13px;white-space:pre-wrap}
+.scroll{overflow:auto;max-height:640px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:collapse;font-size:12.5px;white-space:nowrap}
+th,td{border-bottom:1px solid var(--line);padding:4px 6px;text-align:left;vertical-align:middle}
+th{background:#eef5f8;position:sticky;top:0;z-index:2}
+tr.crit td{background:#fdecea}tr.crit td.codecell{color:var(--crit);font-weight:700}
+td.num,th.num{text-align:right}
+.legend{font-size:12.5px;color:var(--mut);margin-top:8px;line-height:1.7}
+.note{font-size:13px;color:var(--mut);line-height:1.8}
+svg text{font-family:inherit}
+footer{color:var(--mut);font-size:12.5px;text-align:center;padding:18px;line-height:1.8}
+.kbd{background:#eef5f8;border-radius:4px;padding:1px 5px;font-family:monospace}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>台灣公共工程施工網圖管控平台</h1>
+    <p>要徑法（CPM）網圖・甘特圖・基準比較・S 曲線・延誤情境模擬（離線可用，無外部圖表庫）</p>
+  </div>
+  <button id="langBtn" class="ghost">English</button>
+</header>
+<main>
+  <div id="sourceBanner" class="banner" style="display:none"></div>
+  <div id="error"></div>
+  <div id="warnings"></div>
+
+  <section class="card">
+    <div class="toolbar">
+      <label>專案名稱 <input id="projName" style="width:280px"></label>
+      <label>開工日 <input id="startDate" type="date"></label>
+      <label>資料日期 <input id="dataDate" type="date"></label>
+      <label>要徑門檻 TF≤ <input id="threshold" type="number" value="0" style="width:56px"> 天</label>
+    </div>
+    <div class="toolbar" style="margin-top:10px">
+      <button id="btnExample">載入示範網圖</button>
+      <button id="btnSave" class="ghost">儲存至伺服器</button>
+      <button id="btnLoad" class="ghost">讀取伺服器存檔</button>
+      <button id="btnAdd" class="ghost">新增工項</button>
+      <button id="btnBaseline" class="ghost">建立基準快照</button>
+      <label>匯入 <input id="fileImport" type="file" accept=".csv,.json,.xml"></label>
+      <button data-export="csv" class="ghost">匯出 CSV</button>
+      <button data-export="json" class="ghost">匯出 JSON</button>
+      <button data-export="xml" class="ghost">匯出 MS Project XML</button>
+    </div>
+    <div class="toolbar" style="margin-top:10px">
+      <strong style="font-size:13px">延誤情境模擬（不改原始資料）</strong>
+      <label>工項 <select id="delayTask"></select></label>
+      <label>延誤 <input id="delayDays" type="number" value="30" style="width:64px"> 天</label>
+      <button id="btnDelay">套用模擬</button>
+      <button id="btnDelayClear" class="ghost">還原模擬</button>
+      <span id="delayInfo" style="font-size:13px"></span>
+    </div>
+  </section>
+
+  <section class="card"><div class="stats" id="stats"></div>
+    <div class="legend" id="critPath"></div>
+  </section>
+
+  <section class="card">
+    <h2>工項與要徑計算（可直接編輯，變更即重算）</h2>
+    <div class="scroll"><table id="taskTable"></table></div>
+    <div class="legend">前置關係格式：<span class="kbd">A100:FS+28</span>、<span class="kbd">A100:SS+30</span>、<span class="kbd">A100:FF+15</span>、<span class="kbd">A100:SF+8</span>，多個以分號分隔；lag 可為負值。FS 完成-開始、SS 開始-開始、FF 完成-完成、SF 開始-完成。里程碑工期為 0。紅色列為要徑（TF≤門檻）。浮時歸屬：總浮時為專案整體寬裕時間，契約未另訂者不專屬任一方，使用前應依契約與監造核定辦理。</div>
+  </section>
+
+  <section class="card">
+    <h2>施工網圖（AON 節點）</h2>
+    <div class="scroll" id="networkWrap"></div>
+    <div class="legend">節點格式：上列 ES｜工期｜EF，中列工項名稱，下列 LS｜TF / FF｜LF。箭線標示關係與 lag；紅色加粗為要徑驅動關係（driving predecessor）。</div>
+  </section>
+
+  <section class="card">
+    <h2>甘特圖</h2>
+    <div class="toolbar"><label>縮放 <select id="zoom"><option value="0.5">0.5 px/天</option><option value="1" selected>1 px/天</option><option value="2">2 px/天</option></select></label></div>
+    <div class="scroll" id="ganttWrap" style="margin-top:8px"></div>
+    <div class="legend">紅色為要徑、藍色為非要徑、深色填滿為完成進度、淺色延伸為總浮時、下方灰色細 bar 為基準、菱形為里程碑、橘色直線為資料日期。</div>
+  </section>
+
+  <section class="card">
+    <h2>S 曲線（權重累計）</h2>
+    <div class="scroll" id="scurveWrap"></div>
+    <div class="legend">預定曲線依各工項權重%與 ES/EF 線性累計；實際曲線依實際開始日至資料日期與完成%推估，資料日期後不繪實際線。</div>
+  </section>
+
+  <section class="card">
+    <h2>基準比較（variance）</h2>
+    <div class="scroll"><table id="baselineTable"></table></div>
+    <div class="legend" id="baselineInfo"></div>
+  </section>
+
+  <section class="card">
+    <h2>使用說明與限制</h2>
+    <div class="note">
+      工期以日曆天計，未含工作日曆、假日與天候停工；正式排程應依契約工期計算方式（日曆天／工作天／限期完成）另行換算。MS Project XML 為子集（Tasks、WBS、工期、里程碑、PredecessorLink、lag），工期以每日 8 工時換算，資源、行事曆、限制日期與基準不匯入匯出，無法對應欄位會列出警告。本工具為進度管控輔助，計算結果應經監造與機關核定後據以辦理，不得作為展延、逾期或歸責認定之唯一依據。
+    </div>
+  </section>
+</main>
+<footer>創作者 HHHuang・MIT 授權・非官方工具，與任何機關無隸屬關係</footer>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+let lang=localStorage.getItem("taiwan-construction-network-lang")||"zh";
+let project=null,cpm=null,baseCpm=null,delays={};
+const DICT={
+"台灣公共工程施工網圖管控平台":"Taiwan Public-Works Construction Network (CPM) Platform",
+"要徑法（CPM）網圖・甘特圖・基準比較・S 曲線・延誤情境模擬（離線可用，無外部圖表庫）":"Critical Path Method network, Gantt chart, baseline variance, S-curve and delay simulation (offline, no external chart library)",
+"專案名稱":"Project name","開工日":"Start date","資料日期":"Data date","要徑門檻 TF≤":"Critical threshold TF ≤","天":"days",
+"載入示範網圖":"Load demonstration network","儲存至伺服器":"Save to server","讀取伺服器存檔":"Load server copy",
+"新增工項":"Add activity","建立基準快照":"Take baseline snapshot","匯入":"Import",
+"匯出 CSV":"Export CSV","匯出 JSON":"Export JSON","匯出 MS Project XML":"Export MS Project XML",
+"延誤情境模擬（不改原始資料）":"Delay scenario simulation (original data unchanged)","工項":"Activity","延誤":"Delay",
+"套用模擬":"Apply simulation","還原模擬":"Clear simulation",
+"工項與要徑計算（可直接編輯，變更即重算）":"Activities & CPM results (edit inline; recalculates instantly)",
+"施工網圖（AON 節點）":"Construction network diagram (AON nodes)","甘特圖":"Gantt chart","縮放":"Zoom",
+"S 曲線（權重累計）":"S-curve (weighted cumulative)","基準比較（variance）":"Baseline variance",
+"使用說明與限制":"Notes & limitations",
+"創作者 HHHuang・MIT 授權・非官方工具，與任何機關無隸屬關係":"Creator: HHHuang · MIT License · Unofficial tool, not affiliated with any agency",
+"總工期":"Project duration","完工日":"Finish date","要徑工項數":"Critical activities",
+"預定進度（資料日期）":"Planned % (data date)","實際進度（權重）":"Actual % (weighted)","進度差異":"Variance",
+"要徑：":"Critical path: ","模擬中：":"Simulating: ","完工日變化":"finish change","天（模擬）":"days (simulated)",
+"代碼":"Code","名稱":"Name","工期":"Dur.","里程碑":"MS","權重%":"Weight %","前置關係":"Predecessors",
+"要徑":"Crit.","實際開始":"Actual start","實際完成":"Actual finish","完成%":"% complete","剩餘工期":"Remaining",
+"預定%":"Planned %","落後事由":"Delay reason","可歸責別":"Responsibility","展延天數":"Extension days",
+"影響要徑":"Affects CP","刪除":"Delete","是":"Yes","否":"No",
+"基準開始":"Baseline start","基準完成":"Baseline finish","目前開始":"Current start","目前完成":"Current finish",
+"開始差異":"Start variance","完成差異":"Finish variance","工期差異":"Duration variance","基準版次":"Baseline revision",
+"尚無基準快照，請按「建立基準快照」。":"No baseline yet. Use Take baseline snapshot.",
+"無":"None","業主":"Owner","機關":"Agency","設計":"Designer","監造":"Supervisor","承包商":"Contractor","不可抗力":"Force majeure","其他":"Other",
+"已儲存。":"Saved.","已讀取伺服器存檔。":"Loaded server copy.","伺服器尚無存檔，已載入示範網圖。":"No server copy yet; demonstration network loaded.",
+"確定刪除工項":"Delete activity","輸入基準版次（例如 Rev.1）":"Baseline revision (e.g. Rev.1)",
+"基準快照已建立。":"Baseline snapshot taken.","匯入完成，請檢查警告訊息。":"Import finished; please review warnings.",
+"新工項":"New activity","預定":"Planned","實際":"Actual","資料日期線":"Data date",
+"前置關係格式：":"Predecessor format: ","，多個以分號分隔；lag 可為負值。FS 完成-開始、SS 開始-開始、FF 完成-完成、SF 開始-完成。里程碑工期為 0。紅色列為要徑（TF≤門檻）。浮時歸屬：總浮時為專案整體寬裕時間，契約未另訂者不專屬任一方，使用前應依契約與監造核定辦理。":", separated by semicolons; lag may be negative. FS finish-start, SS start-start, FF finish-finish, SF start-finish. Milestones have zero duration. Red rows are critical (TF ≤ threshold). Float ownership: total float is project-wide leeway and, unless the contract states otherwise, belongs to neither party exclusively; use it only per contract and supervisor approval.",
+"節點格式：上列 ES｜工期｜EF，中列工項名稱，下列 LS｜TF / FF｜LF。箭線標示關係與 lag；紅色加粗為要徑驅動關係（driving predecessor）。":"Node format: top row ES | duration | EF, middle activity name, bottom LS | TF / FF | LF. Arrows show relation and lag; thick red arrows are critical driving relations.",
+"紅色為要徑、藍色為非要徑、深色填滿為完成進度、淺色延伸為總浮時、下方灰色細 bar 為基準、菱形為里程碑、橘色直線為資料日期。":"Red = critical, blue = non-critical, dark fill = progress, pale extension = total float, grey thin bar below = baseline, diamond = milestone, orange line = data date.",
+"預定曲線依各工項權重%與 ES/EF 線性累計；實際曲線依實際開始日至資料日期與完成%推估，資料日期後不繪實際線。":"Planned curve accumulates weight % linearly over ES–EF; actual curve is estimated from actual start to data date and % complete, and stops at the data date.",
+"工期以日曆天計，未含工作日曆、假日與天候停工；正式排程應依契約工期計算方式（日曆天／工作天／限期完成）另行換算。MS Project XML 為子集（Tasks、WBS、工期、里程碑、PredecessorLink、lag），工期以每日 8 工時換算，資源、行事曆、限制日期與基準不匯入匯出，無法對應欄位會列出警告。本工具為進度管控輔助，計算結果應經監造與機關核定後據以辦理，不得作為展延、逾期或歸責認定之唯一依據。":"Durations are calendar days without work calendars, holidays or weather stoppages; convert per the contract duration basis (calendar days / working days / fixed completion date) for formal scheduling. MS Project XML support is a subset (Tasks, WBS, duration, milestone, PredecessorLink, lag) at 8 working hours per day; resources, calendars, date constraints and baselines are not carried, and unmapped fields are reported as warnings. This tool assists schedule control only; results require supervisor and agency approval and must not be the sole basis for extension, delay or responsibility determinations.",
+"依公開資料建構之示範，非機關正式網圖":"Demonstration constructed from public information; not an official agency network",
+"來源":"Sources","0.5 px/天":"0.5 px/day","1 px/天":"1 px/day","2 px/天":"2 px/day"
+};
+function t(s){return lang==="en"?(DICT[s]||s):s;}
+let translating=false;
+const DICT_REV={};for(const[k,v]of Object.entries(DICT))DICT_REV[v]=k;
+function translateTree(root){
+  if(translating)return; translating=true;
+  const map=lang==="en"?DICT:DICT_REV;
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
+  const nodes=[]; while(walker.nextNode())nodes.push(walker.currentNode);
+  for(const n of nodes){
+    const v=n.nodeValue; if(!v||!v.trim())continue;
+    const key=v.trim();
+    if(map[key])n.nodeValue=v.replace(key,map[key]);
+  }
+  root.querySelectorAll&&root.querySelectorAll("[placeholder],[title]").forEach(el=>{
+    for(const a of ["placeholder","title"]){const v=el.getAttribute(a);if(v&&map[v])el.setAttribute(a,map[v]);}
+  });
+  translating=false;
+}
+new MutationObserver(muts=>{if(!translating){for(const m of muts)for(const n of m.addedNodes)if(n.nodeType===1)translateTree(n);}}).observe(document.body,{childList:true,subtree:true});
+
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function taskName(x){return lang==="en"?(x.name_en||x.name):x.name;}
+function showError(m){const e=$("error");if(m){e.textContent=m;e.style.display="block";}else e.style.display="none";}
+function showWarnings(w){const e=$("warnings");if(w&&w.length){e.textContent=w.join("\n");e.style.display="block";}else e.style.display="none";}
+function predsText(preds){return preds.map(p=>p.code+":"+p.type+(p.lag?(p.lag>0?"+"+p.lag:p.lag):"")).join(";");}
+function parsePreds(s){
+  return s.split(/[;,]/).map(x=>x.trim()).filter(Boolean).map(part=>{
+    const m=part.match(/^([A-Za-z0-9_-]+):(FS|SS|FF|SF)([+-]\d+)?$/i);
+    if(!m)throw new Error("bad predecessor: "+part);
+    return {code:m[1],type:m[2].toUpperCase(),lag:m[3]?parseInt(m[3]):0};
+  });
+}
+function dateToDays(s){const[a,b,c]=s.split("-").map(Number);return Date.UTC(a,b-1,c)/86400000;}
+function daysToDate(d){return new Date(d*86400000).toISOString().slice(0,10);}
+
+async function api(path,opts){
+  const r=await fetch(path,opts);
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error||("HTTP "+r.status));
+  return j;
+}
+async function recalc(){
+  if(!project)return;
+  try{
+    const body={project,threshold:parseInt($("threshold").value||"0"),delays};
+    cpm=await api("/api/cpm",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+    if(Object.keys(delays).length===0)baseCpm=cpm;
+    showError("");
+  }catch(e){showError(e.message);cpm=null;}
+  render();
+}
+function syncHeader(){
+  $("projName").value=lang==="en"?(project.name_en||project.name):project.name;
+  $("startDate").value=project.start_date;$("dataDate").value=project.data_date||"";
+  const b=$("sourceBanner");
+  if(project.is_synthetic){
+    b.style.display="block";
+    const src=lang==="en"?(project.source_en||project.source):project.source;
+    const links=(project.source_urls||[]).map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`).join(" · ");
+    b.innerHTML=`<strong>${esc(t("依公開資料建構之示範，非機關正式網圖"))}</strong><br>${esc(src)}<br>${esc(t("來源"))}: ${links}`;
+  }else b.style.display="none";
+  const sel=$("delayTask");const cur=sel.value;
+  sel.innerHTML=project.tasks.map(x=>`<option value="${esc(x.code)}">${esc(x.code)} ${esc(taskName(x))}</option>`).join("");
+  if(cur)sel.value=cur;
+}
+function cpmMap(){const m={};if(cpm)for(const x of cpm.tasks)m[x.code]=x;return m;}
+function weightedActual(){return project.tasks.reduce((s,x)=>s+x.weight*x.percent/100,0);}
+function plannedAtData(){
+  if(!cpm||!project.data_date)return 0;
+  const d=dateToDays(project.data_date)-dateToDays(project.start_date);
+  const m=cpmMap();let s=0;
+  for(const x of project.tasks){const c=m[x.code];if(!c)continue;
+    const f=x.duration===0?(d>=c.es?1:0):Math.min(1,Math.max(0,(d-c.es)/x.duration));s+=x.weight*f;}
+  return s;
+}
+function renderStats(){
+  const planned=plannedAtData(),actual=weightedActual();
+  const items=[
+    [cpm?cpm.duration+" "+t("天"):"-",t("總工期")],
+    [cpm?cpm.finish_date:"-",t("完工日")],
+    [cpm?cpm.critical_path.length:"-",t("要徑工項數")],
+    [planned.toFixed(1)+"%",t("預定進度（資料日期）")],
+    [actual.toFixed(1)+"%",t("實際進度（權重）")],
+    [(actual-planned>=0?"+":"")+(actual-planned).toFixed(1)+"%",t("進度差異")]
+  ];
+  $("stats").innerHTML=items.map(([v,l])=>`<div class="stat"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  $("critPath").textContent=cpm?(t("要徑：")+cpm.critical_path.join(" → ")):"";
+  if(Object.keys(delays).length&&cpm&&baseCpm){
+    const delta=cpm.duration-baseCpm.duration;
+    $("delayInfo").textContent=t("模擬中：")+Object.entries(delays).map(([k,v])=>k+" +"+v).join(", ")+" · "+t("完工日變化")+" "+(delta>=0?"+":"")+delta+" "+t("天（模擬）")+" · "+cpm.finish_date;
+  }else $("delayInfo").textContent="";
+}
+const RESP=["","無","業主","機關","設計","監造","承包商","不可抗力","其他"];
+function renderTable(){
+  const m=cpmMap();
+  const head=["代碼","WBS","名稱","工期","里程碑","權重%","前置關係","ES","EF","LS","LF","TF","FF","要徑","實際開始","實際完成","完成%","剩餘工期","預定%","落後事由","可歸責別","展延天數","影響要徑","刪除"];
+  let h="<tr>"+head.map(x=>`<th>${esc(t(x))}</th>`).join("")+"</tr>";
+  for(const x of project.tasks){
+    const c=m[x.code]||{};
+    const reason=lang==="en"?(x.delay_reason_en||x.delay_reason):x.delay_reason;
+    h+=`<tr class="${c.critical?"crit":""}" data-code="${esc(x.code)}">
+    <td class="codecell"><input class="code" data-f="code" value="${esc(x.code)}"></td>
+    <td><input class="wbs" data-f="wbs" value="${esc(x.wbs)}"></td>
+    <td><input class="nm" data-f="name" value="${esc(taskName(x))}"></td>
+    <td><input type="number" data-f="duration" value="${x.duration}" min="0"></td>
+    <td><input type="checkbox" data-f="milestone" ${x.milestone?"checked":""}></td>
+    <td><input type="number" data-f="weight" value="${x.weight}" step="0.1" min="0"></td>
+    <td><input class="preds" data-f="preds" value="${esc(predsText(x.preds))}" placeholder="A100:FS+28"></td>
+    <td class="num">${c.es??""}<br><small>${esc(c.es_date||"")}</small></td>
+    <td class="num">${c.ef??""}<br><small>${esc(c.ef_date||"")}</small></td>
+    <td class="num">${c.ls??""}</td><td class="num">${c.lf??""}</td>
+    <td class="num">${c.tf??""}</td><td class="num">${c.ff??""}</td>
+    <td>${c.critical?esc(t("是")):esc(t("否"))}</td>
+    <td><input type="date" data-f="actual_start" value="${esc(x.actual_start||"")}"></td>
+    <td><input type="date" data-f="actual_finish" value="${esc(x.actual_finish||"")}"></td>
+    <td><input type="number" data-f="percent" value="${x.percent}" min="0" max="100" step="1"></td>
+    <td><input type="number" data-f="remaining" value="${x.remaining??""}" min="0"></td>
+    <td class="num">${c.planned_pct??""}</td>
+    <td><input class="reason" data-f="delay_reason" value="${esc(reason)}"></td>
+    <td><select data-f="responsible">${RESP.map(r=>`<option value="${esc(r)}" ${r===x.responsible?"selected":""}>${esc(lang==="en"?t(r):r)}</option>`).join("")}</select></td>
+    <td><input type="number" data-f="extension_days" value="${x.extension_days}"></td>
+    <td>${(c.critical&&x.extension_days>0)?esc(t("是")):esc(t("否"))}</td>
+    <td><button class="danger" data-del="${esc(x.code)}">${esc(t("刪除"))}</button></td></tr>`;
+  }
+  $("taskTable").innerHTML=h;
+  $("taskTable").querySelectorAll("[data-f]").forEach(el=>{
+    el.addEventListener("change",ev=>{
+      const tr=ev.target.closest("tr"),code=tr.dataset.code,f=ev.target.dataset.f;
+      const task=project.tasks.find(x=>x.code===code);if(!task)return;
+      try{
+        if(f==="code"){const nc=ev.target.value.trim();
+          for(const x of project.tasks)for(const p of x.preds)if(p.code===code)p.code=nc;
+          if(delays[code]!==undefined){delays[nc]=delays[code];delete delays[code];}
+          task.code=nc;}
+        else if(f==="name"){if(lang==="en")task.name_en=ev.target.value;else task.name=ev.target.value;}
+        else if(f==="delay_reason"){if(lang==="en")task.delay_reason_en=ev.target.value;else task.delay_reason=ev.target.value;}
+        else if(f==="duration"){task.duration=Math.max(0,parseInt(ev.target.value||"0"));if(task.duration>0)task.milestone=false;}
+        else if(f==="milestone"){task.milestone=ev.target.checked;if(task.milestone)task.duration=0;}
+        else if(f==="weight")task.weight=parseFloat(ev.target.value||"0");
+        else if(f==="preds")task.preds=parsePreds(ev.target.value);
+        else if(f==="percent"){task.percent=Math.min(100,Math.max(0,parseFloat(ev.target.value||"0")));
+          task.remaining=Math.round(task.duration*(1-task.percent/100));}
+        else if(f==="remaining")task.remaining=ev.target.value===""?null:parseInt(ev.target.value);
+        else if(f==="extension_days")task.extension_days=parseInt(ev.target.value||"0");
+        else if(f==="actual_start"||f==="actual_finish")task[f]=ev.target.value||null;
+        else task[f]=ev.target.value;
+      }catch(e){showError(e.message);return;}
+      syncHeader();recalc();
+    });
+  });
+  $("taskTable").querySelectorAll("[data-del]").forEach(btn=>btn.addEventListener("click",()=>{
+    const code=btn.dataset.del;
+    if(!confirm(t("確定刪除工項")+" "+code+"?"))return;
+    project.tasks=project.tasks.filter(x=>x.code!==code);
+    for(const x of project.tasks)x.preds=x.preds.filter(p=>p.code!==code);
+    delete delays[code];syncHeader();recalc();
+  }));
+}
+function renderNetwork(){
+  const wrap=$("networkWrap");if(!cpm){wrap.innerHTML="";return;}
+  const m=cpmMap();const depth={};
+  const byCode={};project.tasks.forEach(x=>byCode[x.code]=x);
+  function dep(code,seen){if(depth[code]!==undefined)return depth[code];if(seen.has(code))return 0;seen.add(code);
+    const ps=byCode[code].preds;const d=ps.length?Math.max(...ps.map(p=>dep(p.code,seen)+1)):0;depth[code]=d;return d;}
+  project.tasks.forEach(x=>dep(x.code,new Set()));
+  const layers={};project.tasks.forEach(x=>{(layers[depth[x.code]]??=[]).push(x);});
+  const NW=176,NH=66,GX=56,GY=26;const pos={};
+  let maxY=0,maxX=0;
+  for(const [d,arr] of Object.entries(layers)){
+    arr.sort((a,b)=>(m[a.code]?.es||0)-(m[b.code]?.es||0));
+    arr.forEach((x,i)=>{pos[x.code]={x:16+d*(NW+GX),y:16+i*(NH+GY)};maxY=Math.max(maxY,16+i*(NH+GY)+NH);maxX=Math.max(maxX,16+d*(NW+GX)+NW);});
+  }
+  let s=`<svg width="${maxX+16}" height="${maxY+16}" role="img">`;
+  s+=`<defs><marker id="ah" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#5b6b7a"/></marker>
+  <marker id="ahr" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#c62828"/></marker></defs>`;
+  for(const x of project.tasks)for(const p of x.preds){
+    const a=pos[p.code],b=pos[x.code];if(!a||!b)continue;
+    const crit=m[p.code]?.critical&&m[x.code]?.critical&&m[x.code]?.driving_pred===p.code;
+    const x1=a.x+NW,y1=a.y+NH/2,x2=b.x,y2=b.y+NH/2,mx=(x1+x2)/2;
+    s+=`<path d="M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2-2},${y2}" fill="none" stroke="${crit?"#c62828":"#8aa0b0"}" stroke-width="${crit?3:1.4}" marker-end="url(#${crit?"ahr":"ah"})"/>`;
+    s+=`<text x="${mx}" y="${(y1+y2)/2-4}" font-size="11" text-anchor="middle" fill="${crit?"#c62828":"#5b6b7a"}">${p.type}${p.lag?(p.lag>0?"+"+p.lag:p.lag):""}</text>`;
+  }
+  for(const x of project.tasks){
+    const p=pos[x.code],c=m[x.code]||{};const crit=c.critical;
+    const nm=taskName(x);const short=nm.length>16?nm.slice(0,16)+"…":nm;
+    s+=`<g><rect x="${p.x}" y="${p.y}" width="${NW}" height="${NH}" rx="7" fill="${crit?"#fdecea":"#fff"}" stroke="${crit?"#c62828":"#7d95a8"}" stroke-width="${crit?2.4:1.4}"/>
+    <line x1="${p.x}" y1="${p.y+22}" x2="${p.x+NW}" y2="${p.y+22}" stroke="#d7dee5"/>
+    <line x1="${p.x}" y1="${p.y+44}" x2="${p.x+NW}" y2="${p.y+44}" stroke="#d7dee5"/>
+    <text x="${p.x+8}" y="${p.y+15}" font-size="11.5">ES ${c.es??""}</text>
+    <text x="${p.x+NW/2}" y="${p.y+15}" font-size="11.5" text-anchor="middle">${x.duration+(delays[x.code]||0)}d</text>
+    <text x="${p.x+NW-8}" y="${p.y+15}" font-size="11.5" text-anchor="end">EF ${c.ef??""}</text>
+    <text x="${p.x+NW/2}" y="${p.y+37}" font-size="12" font-weight="600" text-anchor="middle" fill="${crit?"#c62828":"#1c2733"}">${esc(x.code)} ${esc(short)}</text>
+    <text x="${p.x+8}" y="${p.y+59}" font-size="11.5">LS ${c.ls??""}</text>
+    <text x="${p.x+NW/2}" y="${p.y+59}" font-size="11.5" text-anchor="middle">TF ${c.tf??""} / FF ${c.ff??""}</text>
+    <text x="${p.x+NW-8}" y="${p.y+59}" font-size="11.5" text-anchor="end">LF ${c.lf??""}</text></g>`;
+  }
+  wrap.innerHTML=s+"</svg>";
+}
+function renderGantt(){
+  const wrap=$("ganttWrap");if(!cpm){wrap.innerHTML="";return;}
+  const m=cpmMap();const px=parseFloat($("zoom").value);
+  const labelW=240,rowH=24,top=34;
+  const W=labelW+cpm.duration*px+60,H=top+project.tasks.length*rowH+16;
+  const start0=dateToDays(project.start_date);
+  let s=`<svg width="${W}" height="${H}" role="img">`;
+  for(let d=0;d<=cpm.duration;d+=90){
+    const x=labelW+d*px;
+    s+=`<line x1="${x}" y1="${top-8}" x2="${x}" y2="${H-8}" stroke="#e3eaf0"/><text x="${x+2}" y="14" font-size="10.5" fill="#5b6b7a">${daysToDate(start0+d)}</text><text x="${x+2}" y="27" font-size="10.5" fill="#5b6b7a">+${d}d</text>`;
+  }
+  if(project.data_date){
+    const d=dateToDays(project.data_date)-start0,x=labelW+d*px;
+    s+=`<line x1="${x}" y1="${top-8}" x2="${x}" y2="${H-8}" stroke="#ef6c00" stroke-width="2"/><text x="${x+3}" y="${top-12}" font-size="11" fill="#ef6c00">${esc(t("資料日期"))}</text>`;
+  }
+  project.tasks.forEach((x,i)=>{
+    const c=m[x.code];if(!c)return;const y=top+i*rowH;
+    const nm=x.code+" "+taskName(x);
+    s+=`<text x="6" y="${y+15}" font-size="11.5" fill="${c.critical?"#c62828":"#1c2733"}">${esc(nm.length>34?nm.slice(0,34)+"…":nm)}</text>`;
+    const bx=labelW+c.es*px,bw=Math.max(2,(c.ef-c.es)*px);
+    if(c.tf>0)s+=`<rect x="${labelW+c.ef*px}" y="${y+6}" width="${c.tf*px}" height="9" fill="#cfdbe4"/>`;
+    const base=project.baseline?.entries?.[x.code];
+    if(base)s+=`<rect x="${labelW+base.es*px}" y="${y+17}" width="${Math.max(2,(base.ef-base.es)*px)}" height="4" fill="#9e9e9e"/>`;
+    if(x.milestone||x.duration===0){
+      const cx=labelW+c.es*px,cy=y+10;
+      s+=`<path d="M${cx},${cy-8} L${cx+8},${cy} L${cx},${cy+8} L${cx-8},${cy} z" fill="${c.critical?"#c62828":"#0f6f8f"}"/>`;
+    }else{
+      s+=`<rect x="${bx}" y="${y+4}" width="${bw}" height="12" rx="3" fill="${c.critical?"#ef9a9a":"#90caf9"}"/>`;
+      if(x.percent>0)s+=`<rect x="${bx}" y="${y+4}" width="${bw*x.percent/100}" height="12" rx="3" fill="${c.critical?"#c62828":"#0f6f8f"}"/>`;
+    }
+    s+=`<text x="${labelW+c.ef*px+6}" y="${y+15}" font-size="10.5" fill="#5b6b7a">${c.es_date} → ${c.ef_date}</text>`;
+  });
+  wrap.innerHTML=s+"</svg>";
+}
+function renderScurve(){
+  const wrap=$("scurveWrap");if(!cpm){wrap.innerHTML="";return;}
+  const m=cpmMap();const W=980,H=380,L=56,B=42,T=18,R=20;
+  const maxD=Math.max(cpm.duration,1);
+  const X=d=>L+(W-L-R)*d/maxD,Y=v=>H-B-(H-B-T)*v/100;
+  const dataOff=project.data_date?dateToDays(project.data_date)-dateToDays(project.start_date):null;
+  const planned=[],actual=[];
+  for(let d=0;d<=maxD;d+=Math.max(1,Math.round(maxD/120))){
+    let p=0,a=0;
+    for(const x of project.tasks){const c=m[x.code];if(!c)continue;
+      const f=x.duration===0?(d>=c.es?1:0):Math.min(1,Math.max(0,(d-c.es)/x.duration));p+=x.weight*f;
+      if(dataOff!==null&&d<=dataOff){
+        const as=x.actual_start?dateToDays(x.actual_start)-dateToDays(project.start_date):c.es;
+        const span=Math.max(1,dataOff-as);
+        const af=x.percent>=100?(x.actual_finish&&d>=dateToDays(x.actual_finish)-dateToDays(project.start_date)?1:Math.min(1,Math.max(0,(d-as)/span))):Math.min(1,Math.max(0,(d-as)/span));
+        a+=x.weight*(x.percent/100)*af;
+      }}
+    planned.push([d,p]);if(dataOff!==null&&d<=dataOff)actual.push([d,a]);
+  }
+  let s=`<svg width="${W}" height="${H}" role="img">`;
+  for(let v=0;v<=100;v+=20)s+=`<line x1="${L}" y1="${Y(v)}" x2="${W-R}" y2="${Y(v)}" stroke="#e3eaf0"/><text x="${L-6}" y="${Y(v)+4}" font-size="11" text-anchor="end" fill="#5b6b7a">${v}%</text>`;
+  for(let d=0;d<=maxD;d+=180)s+=`<text x="${X(d)}" y="${H-B+18}" font-size="11" text-anchor="middle" fill="#5b6b7a">+${d}d</text>`;
+  const line=(pts,color)=>`<polyline fill="none" stroke="${color}" stroke-width="2.4" points="${pts.map(([d,v])=>X(d)+","+Y(v)).join(" ")}"/>`;
+  s+=line(planned,"#0f6f8f");if(actual.length)s+=line(actual,"#c62828");
+  if(dataOff!==null)s+=`<line x1="${X(dataOff)}" y1="${T}" x2="${X(dataOff)}" y2="${H-B}" stroke="#ef6c00" stroke-dasharray="5 4"/>`;
+  s+=`<rect x="${L+10}" y="${T+2}" width="14" height="4" fill="#0f6f8f"/><text x="${L+30}" y="${T+8}" font-size="12">${esc(t("預定"))} ${plannedAtData().toFixed(1)}%</text>`;
+  s+=`<rect x="${L+170}" y="${T+2}" width="14" height="4" fill="#c62828"/><text x="${L+190}" y="${T+8}" font-size="12">${esc(t("實際"))} ${weightedActual().toFixed(1)}%</text>`;
+  wrap.innerHTML=s+"</svg>";
+}
+function renderBaseline(){
+  const tb=$("baselineTable"),info=$("baselineInfo");
+  if(!project.baseline){tb.innerHTML="";info.textContent=t("尚無基準快照，請按「建立基準快照」。");return;}
+  const m=cpmMap();const start0=dateToDays(project.start_date);
+  const head=["代碼","名稱","基準開始","基準完成","目前開始","目前完成","開始差異","完成差異","工期差異"];
+  let h="<tr>"+head.map(x=>`<th>${esc(t(x))}</th>`).join("")+"</tr>";
+  for(const x of project.tasks){
+    const b=project.baseline.entries[x.code],c=m[x.code];if(!b||!c)continue;
+    h+=`<tr class="${c.critical?"crit":""}"><td>${esc(x.code)}</td><td>${esc(taskName(x))}</td>
+    <td>${daysToDate(start0+b.es)}</td><td>${daysToDate(start0+b.ef)}</td>
+    <td>${c.es_date}</td><td>${c.ef_date}</td>
+    <td class="num">${c.es-b.es>=0?"+":""}${c.es-b.es}</td>
+    <td class="num">${c.ef-b.ef>=0?"+":""}${c.ef-b.ef}</td>
+    <td class="num">${x.duration-b.duration>=0?"+":""}${x.duration-b.duration}</td></tr>`;
+  }
+  tb.innerHTML=h;
+  info.textContent=t("基準版次")+": "+project.baseline.rev+(project.baseline.taken_at?" · "+project.baseline.taken_at:"");
+}
+function render(){
+  if(!project)return;
+  renderStats();renderTable();renderNetwork();renderGantt();renderScurve();renderBaseline();
+  if(lang==="en")translateTree(document.body);
+}
+async function loadProject(p){project=p;delays={};syncHeader();await recalc();}
+
+$("btnExample").onclick=async()=>{const j=await api("/api/example");showWarnings([]);await loadProject(j.project);};
+$("btnSave").onclick=async()=>{try{await api("/api/project",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(project)});alert(t("已儲存。"));}catch(e){showError(e.message);}};
+$("btnLoad").onclick=async()=>{const j=await api("/api/project");await loadProject(j.project);alert(j.saved?t("已讀取伺服器存檔。"):t("伺服器尚無存檔，已載入示範網圖。"));};
+$("btnAdd").onclick=()=>{
+  let i=project.tasks.length+1,code;
+  do{code="X"+(i++);}while(project.tasks.some(x=>x.code===code));
+  project.tasks.push({code,wbs:"",name:t("新工項"),name_en:"New activity",duration:30,milestone:false,weight:0,preds:[],actual_start:null,actual_finish:null,percent:0,remaining:30,delay_reason:"",delay_reason_en:"",responsible:"",extension_days:0});
+  syncHeader();recalc();
+};
+$("btnBaseline").onclick=()=>{
+  if(!cpm)return;
+  const rev=prompt(t("輸入基準版次（例如 Rev.1）"),"Rev.1");if(!rev)return;
+  const entries={};const m=cpmMap();
+  for(const x of project.tasks)if(m[x.code])entries[x.code]={es:m[x.code].es,ef:m[x.code].ef,duration:x.duration};
+  project.baseline={rev,taken_at:project.data_date||project.start_date,entries};
+  project.baseline_rev=rev;render();alert(t("基準快照已建立。"));
+};
+$("btnDelay").onclick=()=>{const code=$("delayTask").value,d=parseInt($("delayDays").value||"0");if(code&&d)delays={[code]:d};recalc();};
+$("btnDelayClear").onclick=()=>{delays={};recalc();};
+$("threshold").onchange=recalc;
+$("zoom").onchange=renderGantt;
+$("projName").onchange=e=>{if(lang==="en")project.name_en=e.target.value;else project.name=e.target.value;};
+$("startDate").onchange=e=>{project.start_date=e.target.value;recalc();};
+$("dataDate").onchange=e=>{project.data_date=e.target.value;recalc();};
+document.querySelectorAll("[data-export]").forEach(b=>b.onclick=async()=>{
+  try{
+    const j=await api("/api/export",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({format:b.dataset.export,project})});
+    showWarnings(j.warnings);
+    const blob=new Blob([j.content],{type:"text/plain;charset=utf-8"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=j.filename;a.click();URL.revokeObjectURL(a.href);
+  }catch(e){showError(e.message);}
+});
+$("fileImport").onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  const ext=f.name.split(".").pop().toLowerCase();
+  const format=ext==="xml"?"xml":ext;
+  try{
+    const content=await f.text();
+    const j=await api("/api/import",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({format,content})});
+    showWarnings(j.warnings);
+    await loadProject(j.project);
+    if(j.cpm_error)showError(j.cpm_error);
+    alert(t("匯入完成，請檢查警告訊息。"));
+  }catch(err){showError(err.message);}
+  e.target.value="";
+};
+$("langBtn").onclick=()=>{
+  lang=lang==="en"?"zh":"en";
+  localStorage.setItem("taiwan-construction-network-lang",lang);
+  document.documentElement.lang=lang==="en"?"en":"zh-Hant";
+  $("langBtn").textContent=lang==="en"?"ZH-TW":"English";
+  syncHeader();render();translateTree(document.body);
+};
+(async()=>{
+  if(lang==="en"){$("langBtn").textContent="ZH-TW";document.documentElement.lang="en";}
+  const j=await api("/api/project");
+  await loadProject(j.project);
+})();
+</script>
+</body>
+</html>

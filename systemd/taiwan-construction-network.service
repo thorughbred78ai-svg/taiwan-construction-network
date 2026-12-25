@@ -1,0 +1,14 @@
+[Unit]
+Description=Taiwan Construction Network CPM Platform (Rust axum)
+After=network.target
+
+[Service]
+Environment=MIMALLOC_ARENA_EAGER_COMMIT=0 MIMALLOC_PURGE_DELAY=0
+ExecStart=/home/thoroughbred78/projects/taiwan-construction-network/target/release/taiwan-construction-network
+WorkingDirectory=/home/thoroughbred78/projects/taiwan-construction-network
+Environment=IDLE_TIMEOUT_SECS=600
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

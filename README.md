@@ -1,0 +1,193 @@
+# 台灣公共工程施工網圖管控平台（taiwan-construction-network）
+
+[繁體中文](#繁體中文) | [English](#english)
+
+## 繁體中文
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/thorughbred78ai-svg/taiwan-construction-network)](https://github.com/thorughbred78ai-svg/taiwan-construction-network/releases) [![Rust](https://img.shields.io/badge/Rust-axum-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+
+![主畫面截圖 Screenshot](docs/screenshot.png)
+
+**一行啟動 / Quick start：** `git clone https://github.com/thorughbred78ai-svg/taiwan-construction-network.git && cd taiwan-construction-network && cargo run --release`，然後開啟 <http://127.0.0.1:8910>。預編譯 binary（Linux x86_64）見 [Releases](https://github.com/thorughbred78ai-svg/taiwan-construction-network/releases)。
+
+創作者：HHHuang。授權：MIT（見 LICENSE）。**非官方工具，與任何機關無隸屬關係；計算結果應經監造與機關核定後據以辦理，不得作為展延、逾期或歸責認定之唯一依據。**
+
+Rust axum 單一服務（綁 `127.0.0.1:8910`，前端內嵌 binary、無外部圖表庫/CDN、離線可用、免金鑰），自建要徑法（CPM）引擎與自繪 SVG 網圖/甘特圖：
+
+- **CPM 引擎**：AON 節點；關係 FS/SS/FF/SF + lag（含負 lag、養護 FS+28）統一轉開始時間限制；Kahn 拓撲排序、cycle 回報具體路徑；前推 ES/EF、後推 LS/LF、總浮時 TF=LS−ES、自由浮時依各後續關係取最小；要徑 TF≤門檻（可調，預設 0）並標 driving predecessor；里程碑工期 0
+- **工項編輯**：增刪改、工期/前置關係編輯（格式 `代碼:FS+28`，分號分隔），即時重算，要徑自動紅色標示
+- **網圖視覺化**：SVG AON 節點（ES｜工期｜EF／名稱／LS｜TF·FF｜LF），箭線標關係+lag，要徑驅動關係紅色加粗
+- **甘特圖**：SVG，要徑紅、基準 ghost bar、進度填滿、浮時延伸、里程碑菱形、資料日期線，可縮放
+- **條件狀態即時調整**：實際開始/完成、完成%、剩餘工期、工期變更；延誤情境模擬（選工項加延誤天數看完工日與要徑變化，不改原始資料、可還原）
+- **台灣慣例欄位**：WBS、作業代碼、權重%（S 曲線）、基準版次、實際開始/完成、完成%、剩餘工期、預定/實際進度%、落後事由、可歸責別、展延天數、是否影響要徑；浮時歸屬說明（總浮時為專案整體寬裕時間，契約未另訂者不專屬任一方）
+- **里程碑、基準 snapshot 與比較**：基準版次快照、開始/完成/工期 variance 表
+- **S 曲線**：依權重累計預定% vs 實際%（資料日期止）
+- **匯入/匯出**：CSV、JSON、MS Project XML（MSPDI）子集（Tasks/WBS/工期/里程碑/PredecessorLink/lag；匯入後重跑 CPM，無法對應欄位列 warnings；工期以每日 8 工時換算）
+- **雙語介面**：繁體中文 / English 即時切換（字典式 i18n、localStorage、MutationObserver，含 placeholder/tooltip/alert/confirm；選項 value 與儲存資料不變）
+- **持久化**：後端 JSON（`data/project.json`，固定檔名防路徑穿越、原子寫入、2MB 上限、結構驗證）
+
+## 查詢結論（設計依據）
+
+國外參考僅借鑑設計、不複製程式碼：GanttProject/OpenProject（GPL-3.0）、LibrePlan（AGPL）、ProjectLibre（CPAL）、MPXJ（LGPL）授權不適合直接納入 MIT 專案；Frappe Gantt / jsGanttImproved（MIT）無 CPM 核心；DHTMLX Community v10+（MIT）的要徑功能屬 PRO。因此本專案以 Rust 自建 CPM 引擎、自繪 SVG 甘特/網圖，並自行實作 MS Project XML（MSPDI）子集匯入匯出，不依賴外部圖表庫/CDN，離線可用。
+
+CPM 關係統一轉開始時間限制（F=S+D）：FS: Ss≥Fp+lag；SS: Ss≥Sp+lag；FF: Ss≥Fp+lag−Ds；SF: Ss≥Sp+lag−Ds。
+
+## 範例來源與驗證
+
+公開網路無可直接引用之完整施工網圖（曾文南化聯通管 A3 標半月報告附件有網狀圖，但為掃描圖面、關係不可靠轉錄）。內建範例依公開結構建構並明確標明「**依公開資料建構之示範，非機關正式網圖**」（`is_synthetic=true`，附 `source` 欄位與來源連結）：
+
+- 污水處理廠第一期新建（32 工項含開工/竣工驗收里程碑），骨架參考內政部國土管理署公開之桃園污水下水道 BOT 興建執行計畫書（第一期 50,000 CMD、約 3 年）：<https://www.nlma.gov.tw/ch/titlelist/latestnews/15984>
+- 進度管理欄位與定義參考公共工程施工綱要規範第 01103 章「進度管理」（國土管理署施工綱要一般規定）：<https://www.nlma.gov.tw/ch/titlelist/embedded/15188>
+
+建置時 CPM 實算校準結果（亦為 `cargo test` 迴歸基準）：
+
+- **總工期 1050 天**（2026-01-01 開工 → 2028-11-16 完工），關係 55 條（FS 40 / SS 11 / FF 4，約 73%/20%/7%），含 FS+28 養護、負 lag（B100 整地 FS−30 搭接細設）各一處以上
+- **要徑（15 項）**：A100 開工 → A110 細部設計送審 → B100 整地 → B110 基樁 → C120 生物反應池池槽 → D100 防水及試水 → F120 生物反應機械安裝 → F160 電氣安裝 → F170 儀控安裝校正 → G110 單機試運轉 → G120 清水聯動 → G130 進水培養 → G140 性能驗證 → G150 缺失改善 → H100 竣工驗收
+- **近要徑**：E100 機械設備採購 TF=30 天、G100 管閥試驗 TF=15 天；**明顯浮時路徑**：C160 管理中心 TF=285 天
+- 資料日期 2027-02-25（第 420 天）示範實際進度：預定 52.2%、實際（權重）47.0%、差異 −5.2%
+- 延誤模擬驗證：C120 +30 天 → 完工 +30 天（2028-12-16）；C160 +100 天 → 完工不變（浮時吸收）
+
+## API
+
+```bash
+curl http://127.0.0.1:8910/api/health
+curl http://127.0.0.1:8910/api/example          # 內建示範 + CPM 結果
+curl http://127.0.0.1:8910/api/project          # 讀取存檔（無存檔回示範）
+curl -X PUT http://127.0.0.1:8910/api/project -H 'content-type: application/json' -d @project.json
+curl -X POST http://127.0.0.1:8910/api/cpm -H 'content-type: application/json' \
+  -d '{"project": {...}, "threshold": 0, "delays": {"C120": 30}}'
+curl -X POST http://127.0.0.1:8910/api/import -H 'content-type: application/json' \
+  -d '{"format": "csv|json|xml", "content": "..."}'
+curl -X POST http://127.0.0.1:8910/api/export -H 'content-type: application/json' \
+  -d '{"format": "csv|json|xml", "project": {...}}'
+```
+
+## 建置與執行
+
+```bash
+cargo build --release
+./target/release/taiwan-construction-network
+# 開啟 http://127.0.0.1:8910
+cargo test   # CPM 手算案例（四種關係）、cycle 偵測、範例要徑迴歸、CSV/MSPDI roundtrip
+```
+
+環境變數：`PORT`（預設 8910）、`DATA_DIR`（預設 `data`）、`IDLE_TIMEOUT_SECS`（預設 600，設 0 停用閒置自動停）。
+
+## systemd socket activation（閒置自動停）
+
+程式支援 systemd socket activation（無額外依賴）：由 `taiwan-construction-network.socket` 常駐監聽 `127.0.0.1:8910`，第一個連線才喚醒 service（fd 3 傳入 listening socket）；閒置超過 `IDLE_TIMEOUT_SECS` 秒（service 預設 600）自行 exit 0。unit 範例在 [`systemd/`](systemd/)（路徑為作者機器佈局，複製後請改 ExecStart / WorkingDirectory）：
+
+```bash
+cp systemd/taiwan-construction-network.service systemd/taiwan-construction-network.socket ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user disable --now taiwan-construction-network.service
+systemctl --user enable --now taiwan-construction-network.socket
+curl http://127.0.0.1:8910/
+```
+
+## 記憶體分配器
+
+全域分配器採 [mimalloc](https://github.com/microsoft/mimalloc)（feature `mimalloc`，預設啟用）；`cargo build --release --no-default-features` 可改回系統分配器。小型服務建議 `MIMALLOC_ARENA_EAGER_COMMIT=0 MIMALLOC_PURGE_DELAY=0` 降低閒置 RSS（unit 範例已設定）。
+
+## 限制
+
+- 工期以日曆天計，未含工作日曆、假日與天候停工；正式排程應依契約工期計算方式（日曆天／工作天／限期完成）另行換算
+- MS Project XML 為子集：資源、行事曆、限制日期、基準、權重與落後事由不匯入匯出，無法對應欄位列 warnings
+- S 曲線實際線依實際開始日至資料日期與完成%推估，非逐日實績
+- 單機單專案存檔（`data/project.json`），無多使用者與權限控管，僅綁 127.0.0.1
+
+---
+
+## English
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/thorughbred78ai-svg/taiwan-construction-network)](https://github.com/thorughbred78ai-svg/taiwan-construction-network/releases) [![Rust](https://img.shields.io/badge/Rust-axum-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+
+![Screenshot](docs/screenshot.png)
+
+**Quick start:** `git clone https://github.com/thorughbred78ai-svg/taiwan-construction-network.git && cd taiwan-construction-network && cargo run --release`, then open <http://127.0.0.1:8910>. Prebuilt binary (Linux x86_64) in [Releases](https://github.com/thorughbred78ai-svg/taiwan-construction-network/releases).
+
+Creator: HHHuang. License: MIT (see LICENSE). **Unofficial tool, not affiliated with any agency; results require supervisor and agency approval and must not be the sole basis for extension, delay or responsibility determinations.**
+
+A single Rust axum service (binds `127.0.0.1:8910`, front end embedded in the binary, no external chart library/CDN, works offline, no API key) with a self-built Critical Path Method (CPM) engine and self-drawn SVG network/Gantt charts:
+
+- **CPM engine**: AON nodes; FS/SS/FF/SF relations with lag (including negative lag and FS+28 curing) unified as start-time constraints; Kahn topological sort with concrete cycle-path reporting; forward ES/EF, backward LS/LF, total float TF=LS−ES, free float as the minimum slack over successor relations; critical = TF ≤ threshold (adjustable, default 0) with driving-predecessor marking; zero-duration milestones
+- **Activity editing**: add/delete/edit activities, durations and predecessors (`CODE:FS+28`, semicolon-separated) with instant recalculation and red critical highlighting
+- **Network diagram**: SVG AON nodes (ES | duration | EF / name / LS | TF·FF | LF), arrows labelled with relation + lag, critical driving relations thick red
+- **Gantt chart**: SVG, red critical bars, baseline ghost bars, progress fill, float extension, milestone diamonds, data-date line, zoomable
+- **Live status adjustment**: actual start/finish, % complete, remaining duration, duration changes; delay scenario simulation (add delay days to an activity and see finish/critical-path changes without modifying the original data; clearable)
+- **Taiwan practice fields**: WBS, activity code, weight % (S-curve), baseline revision, actual start/finish, % complete, remaining duration, planned/actual %, delay reason, responsibility, extension days, affects-critical-path flag; float-ownership note (total float is project-wide leeway and, unless the contract states otherwise, belongs to neither party exclusively)
+- **Milestones, baseline snapshots & variance**: revision snapshots with start/finish/duration variance table
+- **S-curve**: weighted cumulative planned % vs actual % (up to the data date)
+- **Import/export**: CSV, JSON and an MS Project XML (MSPDI) subset (Tasks/WBS/duration/milestone/PredecessorLink/lag; CPM re-runs after import, unmapped fields reported as warnings; durations converted at 8 working hours/day)
+- **Bilingual UI**: Traditional Chinese / English instant switching (dictionary i18n, localStorage, MutationObserver, including placeholder/tooltip/alert/confirm; option values and stored data unchanged)
+- **Persistence**: backend JSON (`data/project.json`, fixed filename against path traversal, atomic write, 2 MB cap, structural validation)
+
+## Research conclusions (design basis)
+
+Foreign references informed the design only; no code was copied. GanttProject/OpenProject (GPL-3.0), LibrePlan (AGPL), ProjectLibre (CPAL) and MPXJ (LGPL) licences do not fit an MIT project; Frappe Gantt / jsGanttImproved (MIT) have no CPM core; DHTMLX Community v10+ (MIT) keeps the critical path in PRO. Hence the CPM engine, SVG Gantt/network rendering and the MS Project XML (MSPDI) subset import/export are implemented here from scratch, with no external chart library/CDN, so it works offline.
+
+Relations are unified as start-time constraints (F=S+D): FS: Ss≥Fp+lag; SS: Ss≥Sp+lag; FF: Ss≥Fp+lag−Ds; SF: Ss≥Sp+lag−Ds.
+
+## Example sources & verification
+
+No complete construction network diagram is publicly available for direct citation (the Zengwen–Nanhua pipeline A3 semi-monthly report contains a scanned network figure whose relations cannot be transcribed reliably). The built-in example is constructed from public structure and clearly labelled "**demonstration constructed from public information; not an official agency network**" (`is_synthetic=true`, with `source` field and source links):
+
+- Wastewater treatment plant Phase 1 (32 activities including commencement/completion milestones), structure referencing the NLMA-published Taoyuan sewerage BOT construction execution plan (Phase 1, 50,000 CMD, about 3 years): <https://www.nlma.gov.tw/ch/titlelist/latestnews/15984>
+- Schedule-management fields and definitions referencing Chapter 01103 "Schedule Management" of the public-works construction specification guidelines (NLMA general provisions): <https://www.nlma.gov.tw/ch/titlelist/embedded/15188>
+
+CPM calibration at build time (also the `cargo test` regression baseline):
+
+- **Total duration 1050 days** (2026-01-01 start → 2028-11-16 finish), 55 relations (FS 40 / SS 11 / FF 4, about 73%/20%/7%), including FS+28 curing and a negative lag (B100 grading FS−30 overlapping detailed design)
+- **Critical path (15 activities)**: A100 commencement → A110 detailed design → B100 grading → B110 piles → C120 bioreactor structure → D100 waterproofing & water test → F120 bioreactor mechanical installation → F160 electrical installation → F170 instrumentation calibration → G110 individual test run → G120 clean-water integrated run → G130 seeding & acclimation → G140 performance verification → G150 defect rectification → H100 completion & acceptance
+- **Near-critical**: E100 mechanical procurement TF=30 days, G100 piping & valve testing TF=15 days; **clear float**: C160 administration building TF=285 days
+- Illustrative actuals at data date 2027-02-25 (day 420): planned 52.2%, actual (weighted) 47.0%, variance −5.2%
+- Delay simulation checks: C120 +30 days → finish +30 days (2028-12-16); C160 +100 days → finish unchanged (absorbed by float)
+
+## API
+
+```bash
+curl http://127.0.0.1:8910/api/health
+curl http://127.0.0.1:8910/api/example          # built-in demonstration + CPM result
+curl http://127.0.0.1:8910/api/project          # load saved project (demonstration if none)
+curl -X PUT http://127.0.0.1:8910/api/project -H 'content-type: application/json' -d @project.json
+curl -X POST http://127.0.0.1:8910/api/cpm -H 'content-type: application/json' \
+  -d '{"project": {...}, "threshold": 0, "delays": {"C120": 30}}'
+curl -X POST http://127.0.0.1:8910/api/import -H 'content-type: application/json' \
+  -d '{"format": "csv|json|xml", "content": "..."}'
+curl -X POST http://127.0.0.1:8910/api/export -H 'content-type: application/json' \
+  -d '{"format": "csv|json|xml", "project": {...}}'
+```
+
+## Build & run
+
+```bash
+cargo build --release
+./target/release/taiwan-construction-network
+# open http://127.0.0.1:8910
+cargo test   # hand-calculated CPM case (all four relations), cycle detection, example regression, CSV/MSPDI roundtrips
+```
+
+Environment: `PORT` (default 8910), `DATA_DIR` (default `data`), `IDLE_TIMEOUT_SECS` (default 600; 0 disables idle auto-exit).
+
+## systemd socket activation (idle auto-stop)
+
+Supports systemd socket activation with no extra dependencies: `taiwan-construction-network.socket` listens on `127.0.0.1:8910` and wakes the service on first connection (listening socket passed as fd 3); the service exits after `IDLE_TIMEOUT_SECS` idle seconds (600 in the unit). Example units in [`systemd/`](systemd/) (paths reflect the author's machine; adjust ExecStart / WorkingDirectory):
+
+```bash
+cp systemd/taiwan-construction-network.service systemd/taiwan-construction-network.socket ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user disable --now taiwan-construction-network.service
+systemctl --user enable --now taiwan-construction-network.socket
+curl http://127.0.0.1:8910/
+```
+
+## Allocator
+
+Global allocator is [mimalloc](https://github.com/microsoft/mimalloc) (feature `mimalloc`, on by default); `cargo build --release --no-default-features` falls back to the system allocator. For small services `MIMALLOC_ARENA_EAGER_COMMIT=0 MIMALLOC_PURGE_DELAY=0` lowers idle RSS (already set in the unit example).
+
+## Limitations
+
+- Durations are calendar days without work calendars, holidays or weather stoppages; convert per the contract duration basis (calendar days / working days / fixed completion date) for formal scheduling
+- MS Project XML is a subset: resources, calendars, date constraints, baselines, weights and delay reasons are not carried; unmapped fields are reported as warnings
+- The actual S-curve is estimated from actual start to data date and % complete, not daily records
+- Single-machine, single-project storage (`data/project.json`), no multi-user access control, binds 127.0.0.1 only
