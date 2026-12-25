@@ -239,3 +239,10 @@ Global allocator is [mimalloc](https://github.com/microsoft/mimalloc) (feature `
 - MS Project XML is a subset: resources, calendars, date constraints, baselines, weights and delay reasons are not carried; unmapped fields are reported as warnings
 - The actual S-curve is estimated from actual start to data date and % complete, not daily records
 - Single-machine, single-project storage (`data/project.json`), no multi-user access control, binds 127.0.0.1 only
+
+<!-- related-projects -->
+## 相關專案 / Related projects
+
+- 台灣水資源開放系列入口 / Taiwan Water Open Series portal: https://github.com/thorughbred78ai-svg/taiwan-water-open-series
+- 全部公開專案 / All public projects: https://github.com/thorughbred78ai-svg?tab=repositories
+- 創作者 / Creator: HHHuang（MIT License）
