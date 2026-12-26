@@ -1,3 +1,19 @@
+# Taiwan Construction Network — CPM schedules engineers can audit
+
+> **Pain point:** Schedule tools are expensive black boxes. This self-built CPM engine renders network and Gantt charts with baseline, S-curve and delay simulation.
+
+[English](#english) | [繁體中文](#zh-tw)
+
+**One-line install:** `git clone https://github.com/thorughbred78ai-svg/taiwan-construction-network && cd taiwan-construction-network && cargo run --release → http://127.0.0.1:8910`
+
+![screenshot](docs/screenshot.png)
+
+**Ecosystem:** [Taiwan GIS AI](https://github.com/thorughbred78ai-svg/taiwan-gis-ai) · [Gov Data MCP](https://github.com/thorughbred78ai-svg/taiwan-gov-data-mcp) · [Showcase](https://thorughbred78ai-svg.github.io/)
+
+---
+
+<a id="zh-tw"></a>
+
 # 台灣公共工程施工網圖管控平台（taiwan-construction-network）
 
 [繁體中文](#繁體中文) | [English](#english)
