@@ -1144,12 +1144,18 @@ fn spawn_idle_exit() {
 }
 async fn make_listener(addr: &str) -> std::io::Result<tokio::net::TcpListener> {
     let listen_fds: i32 = std::env::var("LISTEN_FDS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
-    if listen_fds >= 1 {
+    #[cfg(unix)]
+    return if listen_fds >= 1 {
         use std::os::unix::io::FromRawFd;
         let std_listener = unsafe { std::net::TcpListener::from_raw_fd(3) };
         std_listener.set_nonblocking(true)?;
         tokio::net::TcpListener::from_std(std_listener)
     } else {
+        tokio::net::TcpListener::bind(&addr).await
+    };
+    #[cfg(not(unix))]
+    {
+        let _ = listen_fds;
         tokio::net::TcpListener::bind(&addr).await
     }
 }
