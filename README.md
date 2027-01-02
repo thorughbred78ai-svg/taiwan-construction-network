@@ -20,7 +20,7 @@
 
 ## 繁體中文
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/thorughbred78ai-svg/taiwan-construction-network)](https://github.com/thorughbred78ai-svg/taiwan-construction-network/releases) [![Rust](https://img.shields.io/badge/Rust-axum-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/thorughbred78ai-svg/taiwan-construction-network)](https://github.com/thorughbred78ai-svg/taiwan-construction-network/releases) [![Rust](https://img.shields.io/badge/Rust-axum-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 
 ![主畫面截圖 Screenshot](docs/screenshot.png)
 
@@ -144,13 +144,13 @@ curl http://127.0.0.1:8910/
 
 ## English
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/thorughbred78ai-svg/taiwan-construction-network)](https://github.com/thorughbred78ai-svg/taiwan-construction-network/releases) [![Rust](https://img.shields.io/badge/Rust-axum-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
+[![License: MIT OR Apache-2.0](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![Release](https://img.shields.io/github/v/release/thorughbred78ai-svg/taiwan-construction-network)](https://github.com/thorughbred78ai-svg/taiwan-construction-network/releases) [![Rust](https://img.shields.io/badge/Rust-axum-orange?logo=rust&logoColor=white)](https://www.rust-lang.org/)
 
 ![Screenshot](docs/screenshot.png)
 
 **Quick start:** `git clone https://github.com/thorughbred78ai-svg/taiwan-construction-network.git && cd taiwan-construction-network && cargo run --release`, then open <http://127.0.0.1:8910>. Prebuilt binary (Linux x86_64) in [Releases](https://github.com/thorughbred78ai-svg/taiwan-construction-network/releases).
 
-Creator: HHHuang. License: MIT (see LICENSE). **Unofficial tool, not affiliated with any agency; results require supervisor and agency approval and must not be the sole basis for extension, delay or responsibility determinations.**
+Creator: HHHuang. License: MIT OR Apache-2.0 (see LICENSE). **Unofficial tool, not affiliated with any agency; results require supervisor and agency approval and must not be the sole basis for extension, delay or responsibility determinations.**
 
 A single Rust axum service (binds `127.0.0.1:8910`, front end embedded in the binary, no external chart library/CDN, works offline, no API key) with a self-built Critical Path Method (CPM) engine and self-drawn SVG network/Gantt charts:
 
